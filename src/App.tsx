@@ -9,13 +9,13 @@ function App() {
   const state = useAppState();
   const dispatch = useAppDispatch();
 
-  if (state.crawlStatus === 'error' && state.screenshotStatus === 'error') {
+  if (state.crawlStatus === 'error') {
     return (
       <div className="screen error-screen">
-        <h2>Connection Error</h2>
-        <p>The browser automation process crashed or failed to start.</p>
+        <h2>Error</h2>
+        <p>{state.lastError || 'The browser automation process crashed or failed to start.'}</p>
         <button onClick={() => dispatch({ type: 'RESET' })} type="button" className="primary-btn">
-          Retry
+          Try Again
         </button>
       </div>
     );

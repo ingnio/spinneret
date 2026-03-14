@@ -36,6 +36,7 @@ export interface AppState {
   screenshotStatus: ScreenshotStatus;
   screenshotProgress: Map<string, { status: PageScreenshotStatus; file?: string; error?: string }>;
   outputDir: string;
+  lastError: string;
 }
 
 const defaultSettings: Settings = {
@@ -55,6 +56,7 @@ export const initialState: AppState = {
   screenshotStatus: 'idle',
   screenshotProgress: new Map(),
   outputDir: '',
+  lastError: '',
 };
 
 export type Action =
@@ -85,16 +87,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, settings: { ...state.settings, ...action.settings } };
 
     case 'START_CRAWL': {
-      let outputDir = state.outputDir;
-      if (!outputDir) {
-        try {
-          const domain = new URL(state.url).hostname;
-          const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-          outputDir = `~/Documents/Spinneret/${domain}-${timestamp}`;
-        } catch {
-          outputDir = '~/Documents/Spinneret/output';
-        }
-      }
+      const outputDir = state.outputDir;
       return {
         ...state,
         crawlStatus: 'crawling',
@@ -132,7 +125,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, crawlStatus: 'cancelled' };
 
     case 'CRAWL_ERROR':
-      return { ...state, crawlStatus: 'error' };
+      return { ...state, crawlStatus: 'error', lastError: action.error };
 
     case 'TOGGLE_PAGE': {
       const selection = new Set(state.selection);
