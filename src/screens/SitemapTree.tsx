@@ -32,7 +32,7 @@ export function SitemapTree() {
 
     dispatch({ type: 'START_SCREENSHOTS' });
     try {
-      await startScreenshots(selectedUrls, state.outputDir, state.settings.cookies);
+      await startScreenshots(selectedUrls, state.outputDir, state.settings.cookies, state.settings.chunkHeight, state.settings.screenshotDelay, state.settings.headless);
     } catch (err) {
       dispatch({ type: 'SIDECAR_ERROR', error: String(err) });
     }

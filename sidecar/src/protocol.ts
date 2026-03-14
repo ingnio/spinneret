@@ -24,6 +24,10 @@ export interface CrawlCommand {
   maxPages: number;
   concurrency: number;
   cookies: CookieParam[];
+  headless?: boolean;
+  loginUrl?: string;
+  loginUsername?: string;
+  loginPassword?: string;
 }
 
 export interface ScreenshotCommand {
@@ -32,6 +36,9 @@ export interface ScreenshotCommand {
   urls: string[];
   outputDir: string;
   cookies: CookieParam[];
+  chunkHeight?: number | null;
+  screenshotDelay?: number;
+  headless?: boolean;
 }
 
 export interface CancelCrawlCommand {
@@ -39,7 +46,12 @@ export interface CancelCrawlCommand {
   type: 'cancel-crawl';
 }
 
-export type Command = PingCommand | CrawlCommand | ScreenshotCommand | CancelCrawlCommand;
+export interface CancelScreenshotsCommand {
+  id: string;
+  type: 'cancel-screenshots';
+}
+
+export type Command = PingCommand | CrawlCommand | ScreenshotCommand | CancelCrawlCommand | CancelScreenshotsCommand;
 
 // --- Outbound responses (Sidecar → Tauri) ---
 
@@ -101,7 +113,7 @@ export type Response =
 
 // --- Parsing & Serialization ---
 
-const VALID_COMMAND_TYPES = new Set(['ping', 'crawl', 'screenshot', 'cancel-crawl']);
+const VALID_COMMAND_TYPES = new Set(['ping', 'crawl', 'screenshot', 'cancel-crawl', 'cancel-screenshots']);
 
 export function parseCommand(line: string): Command {
   const parsed = JSON.parse(line);

@@ -36,16 +36,17 @@ fn spawn_sidecar(
             )
         }
     } else {
-        let binary = app
+        let resource_dir = app
             .path()
             .resource_dir()
-            .map(|d| {
-                d.join("spinneret-sidecar")
-                    .to_string_lossy()
-                    .to_string()
-            })
-            .unwrap_or_else(|_| "spinneret-sidecar".to_string());
-        (binary, vec![])
+            .map_err(|e| format!("Failed to get resource dir: {e}"))?;
+        let sidecar_dir = resource_dir.join("sidecar");
+        let node_exe = sidecar_dir.join("node.exe");
+        let launcher = sidecar_dir.join("launcher.mjs");
+        (
+            node_exe.to_string_lossy().to_string(),
+            vec![launcher.to_string_lossy().to_string()],
+        )
     };
 
     let mut sidecar = SidecarProcess::spawn(&cmd, &args)?;
@@ -89,6 +90,7 @@ pub fn run() {
             commands::start_crawl,
             commands::start_screenshots,
             commands::cancel_crawl,
+            commands::cancel_screenshots,
             commands::select_output_dir,
             commands::open_folder,
         ])

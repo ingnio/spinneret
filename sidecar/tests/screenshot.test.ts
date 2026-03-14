@@ -4,6 +4,7 @@ import type { ScreenshotCommand } from '../src/protocol.js';
 
 function makeDeps(opts?: {
   failUrls?: Set<string>;
+  imageSize?: { width: number; height: number };
 }): ScreenshotDeps {
   const failUrls = opts?.failUrls ?? new Set();
   return {
@@ -19,6 +20,10 @@ function makeDeps(opts?: {
     writeFile: vi.fn().mockResolvedValue(undefined),
     ensureDir: vi.fn().mockResolvedValue(undefined),
     existingFiles: new Set<string>(),
+    ...(opts?.imageSize ? {
+      getImageSize: vi.fn().mockResolvedValue(opts.imageSize),
+      cropImage: vi.fn().mockResolvedValue(Buffer.from('cropped')),
+    } : {}),
   };
 }
 
@@ -163,5 +168,62 @@ describe('takeScreenshots', () => {
     }, emit, deps);
 
     expect(capturedViewport).toEqual({ width: 1280, height: 800 });
+  });
+
+  it('splits screenshot into chunks when chunkHeight is set', async () => {
+    const deps = makeDeps({ imageSize: { width: 1280, height: 3000 } });
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-3',
+      type: 'screenshot',
+      urls: ['https://example.com/long-page'],
+      outputDir: '/tmp/output',
+      cookies: [],
+      chunkHeight: 1000,
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    // cropImage called 3 times with correct regions
+    expect(deps.cropImage).toHaveBeenCalledTimes(3);
+    const calls = (deps.cropImage as any).mock.calls;
+    expect(calls[0][1]).toEqual({ left: 0, top: 0, width: 1280, height: 1000 });
+    expect(calls[1][1]).toEqual({ left: 0, top: 1000, width: 1280, height: 1000 });
+    expect(calls[2][1]).toEqual({ left: 0, top: 2000, width: 1280, height: 1000 });
+
+    expect(deps.writeFile).toHaveBeenCalledTimes(3);
+    const paths = (deps.writeFile as any).mock.calls.map((c: any[]) => c[0]);
+    expect(paths[0]).toBe('/tmp/output/long-page-chunk-1.png');
+    expect(paths[1]).toBe('/tmp/output/long-page-chunk-2.png');
+    expect(paths[2]).toBe('/tmp/output/long-page-chunk-3.png');
+
+    const progress = emitted.filter((m: any) => m.type === 'screenshot-progress');
+    expect(progress).toHaveLength(1);
+    expect((progress[0] as any).status).toBe('done');
+    expect((progress[0] as any).file).toContain(', ');
+  });
+
+  it('does not chunk when page fits within chunkHeight', async () => {
+    const deps = makeDeps({ imageSize: { width: 1280, height: 800 } });
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-4',
+      type: 'screenshot',
+      urls: ['https://example.com/short'],
+      outputDir: '/tmp/output',
+      cookies: [],
+      chunkHeight: 1000,
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    expect(deps.writeFile).toHaveBeenCalledTimes(1);
+    const progress = emitted.filter((m: any) => m.type === 'screenshot-progress');
+    expect(progress).toHaveLength(1);
+    expect((progress[0] as any).file).toBe('short.png');
   });
 });

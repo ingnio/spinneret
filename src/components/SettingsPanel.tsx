@@ -12,7 +12,7 @@ export function SettingsPanel({ settings, onChange }: Props) {
 
   return (
     <div className="settings-panel">
-      <button onClick={() => setOpen(!open)} type="button" className="settings-toggle">
+      <button onClick={() => setOpen(!open)} type="button" className={`settings-toggle ${open ? 'open' : ''}`}>
         {open ? 'Hide Settings' : 'Settings'}
       </button>
       {open && (
@@ -47,7 +47,62 @@ export function SettingsPanel({ settings, onChange }: Props) {
               onChange={(e) => onChange({ concurrency: Number(e.target.value) || 5 })}
             />
           </label>
-          <div>
+          <label>
+            Split Height (blank = no split):
+            <input
+              type="number"
+              min={100}
+              step={100}
+              placeholder="e.g. 2000"
+              value={settings.chunkHeight ?? ''}
+              onChange={(e) =>
+                onChange({ chunkHeight: e.target.value ? Number(e.target.value) : null })
+              }
+            />
+          </label>
+          <label>
+            Screenshot Delay (seconds):
+            <input
+              type="number"
+              min={0}
+              max={30}
+              step={0.5}
+              value={settings.screenshotDelay}
+              onChange={(e) => onChange({ screenshotDelay: Number(e.target.value) || 0 })}
+            />
+          </label>
+          <label className="toggle-label">
+            Show Browser:
+            <input
+              type="checkbox"
+              checked={!settings.headless}
+              onChange={(e) => onChange({ headless: !e.target.checked })}
+            />
+          </label>
+          <div className="settings-section">
+            <strong>Login (optional):</strong>
+            <div className="login-fields">
+              <input
+                type="url"
+                placeholder="Login page URL"
+                value={settings.loginUrl}
+                onChange={(e) => onChange({ loginUrl: e.target.value })}
+              />
+              <input
+                type="text"
+                placeholder="Username or email"
+                value={settings.loginUsername}
+                onChange={(e) => onChange({ loginUsername: e.target.value })}
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                value={settings.loginPassword}
+                onChange={(e) => onChange({ loginPassword: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="settings-section">
             <strong>Session Cookies:</strong>
             <CookieEditor
               cookies={settings.cookies}

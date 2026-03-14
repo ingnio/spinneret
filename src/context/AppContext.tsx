@@ -20,6 +20,12 @@ export interface Settings {
   maxPages: number;
   concurrency: number;
   cookies: CookieEntry[];
+  chunkHeight: number | null;
+  screenshotDelay: number;
+  headless: boolean;
+  loginUrl: string;
+  loginUsername: string;
+  loginPassword: string;
 }
 
 export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
@@ -44,6 +50,12 @@ const defaultSettings: Settings = {
   maxPages: 500,
   concurrency: 5,
   cookies: [],
+  chunkHeight: null,
+  screenshotDelay: 2,
+  headless: true,
+  loginUrl: '',
+  loginUsername: '',
+  loginPassword: '',
 };
 
 export const initialState: AppState = {
@@ -176,7 +188,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, crawlStatus: 'error', screenshotStatus: 'error' };
 
     case 'RESET':
-      return { ...initialState };
+      return { ...initialState, settings: state.settings };
 
     default:
       return state;

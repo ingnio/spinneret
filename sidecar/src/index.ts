@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
-import { parseCommand, serializeResponse, type Command } from './protocol.js';
+import { parseCommand, serializeResponse, type Command, type CookieParam } from './protocol.js';
 import { crawl, type CrawlDeps } from './crawl.js';
 import { takeScreenshots, type ScreenshotDeps } from './screenshot.js';
 
@@ -15,8 +15,102 @@ function log(...args: unknown[]): void {
 }
 
 let activeCrawlAbort: AbortController | null = null;
+let activeScreenshotAbort: AbortController | null = null;
 let browser: Browser | null = null;
 let context: BrowserContext | null = null;
+let currentHeadless: boolean = true;
+
+const BROWSER_CONTEXT_OPTIONS = {
+  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  viewport: { width: 1280, height: 800 },
+  locale: 'en-US',
+};
+
+async function ensureBrowser(headless: boolean): Promise<void> {
+  if (browser && headless === currentHeadless) return;
+
+  // Close existing browser if headless mode changed
+  if (browser) {
+    log(`Switching browser mode: headless=${headless}`);
+    if (context) await context.close();
+    await browser.close();
+  }
+
+  browser = await chromium.launch({ headless });
+  context = await browser.newContext(BROWSER_CONTEXT_OPTIONS);
+  currentHeadless = headless;
+  log(`Browser initialized (headless=${headless}).`);
+}
+
+async function performLogin(loginUrl: string, username: string, password: string): Promise<void> {
+  if (!context) return;
+
+  const page = await context.newPage();
+  try {
+    log(`Logging in at ${loginUrl}...`);
+    await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+
+    // Find username field — try common selectors in priority order
+    const usernameSelectors = [
+      'input[name="email"]',
+      'input[type="email"]',
+      'input[name="username"]',
+      'input[name="user"]',
+      'input[name="login"]',
+      'input[type="text"]:not([name="password"])',
+    ];
+
+    let usernameField = null;
+    for (const sel of usernameSelectors) {
+      usernameField = await page.$(sel);
+      if (usernameField) break;
+    }
+
+    if (!usernameField) {
+      throw new Error('Could not find username/email field on login page');
+    }
+
+    // Find password field
+    const passwordField = await page.$('input[type="password"]');
+    if (!passwordField) {
+      throw new Error('Could not find password field on login page');
+    }
+
+    // Fill credentials
+    await usernameField.fill(username);
+    await passwordField.fill(password);
+
+    // Submit — try clicking a submit button, fall back to pressing Enter
+    const submitButton = await page.$(
+      'button[type="submit"], input[type="submit"], button:has-text("Log in"), button:has-text("Sign in"), button:has-text("Login"), button:has-text("Submit")',
+    );
+
+    if (submitButton) {
+      await submitButton.click();
+    } else {
+      await passwordField.press('Enter');
+    }
+
+    // Wait for navigation after login
+    await page.waitForLoadState('domcontentloaded', { timeout: 15_000 });
+    log(`Login completed. Current URL: ${page.url()}`);
+  } finally {
+    await page.close();
+  }
+}
+
+async function applyCookies(cookies: CookieParam[]): Promise<void> {
+  if (!context || cookies.length === 0) return;
+  await context.addCookies(
+    cookies.map((c) => ({
+      name: c.name,
+      value: c.value,
+      domain: c.domain,
+      path: c.path ?? '/',
+    })),
+  );
+  log(`Applied ${cookies.length} cookie(s)`);
+}
 
 function getCrawlDeps(): CrawlDeps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,6 +144,21 @@ export async function handleCommand(
       break;
 
     case 'crawl': {
+      if (!deps?.crawlDeps) {
+        log(`Crawl headless=${cmd.headless}`);
+        await ensureBrowser(cmd.headless !== false);
+        await applyCookies(cmd.cookies);
+        if (cmd.loginUrl && cmd.loginUsername && cmd.loginPassword) {
+          try {
+            await performLogin(cmd.loginUrl, cmd.loginUsername, cmd.loginPassword);
+          } catch (err) {
+            const error = err instanceof Error ? err.message : String(err);
+            log('Login failed:', error);
+            send(serializeResponse({ id: cmd.id, type: 'error', error: `Login failed: ${error}` }));
+            return;
+          }
+        }
+      }
       const crawlDeps = deps?.crawlDeps ?? getCrawlDeps();
       if (!context && !deps?.crawlDeps) {
         send(serializeResponse({ id: cmd.id, type: 'error', error: 'Browser not initialized' }));
@@ -73,6 +182,10 @@ export async function handleCommand(
       break;
 
     case 'screenshot': {
+      if (!deps?.screenshotDeps) {
+        await ensureBrowser(cmd.headless !== false);
+        await applyCookies(cmd.cookies);
+      }
       const screenshotDeps = deps?.screenshotDeps
         ? deps.screenshotDeps(cmd.outputDir)
         : getScreenshotDeps(cmd.outputDir);
@@ -80,22 +193,30 @@ export async function handleCommand(
         send(serializeResponse({ id: cmd.id, type: 'error', error: 'Browser not initialized' }));
         return;
       }
-      await takeScreenshots(cmd, send, screenshotDeps);
+      activeScreenshotAbort = new AbortController();
+      try {
+        await takeScreenshots(cmd, send, screenshotDeps, activeScreenshotAbort.signal);
+      } finally {
+        activeScreenshotAbort = null;
+      }
       break;
     }
+
+    case 'cancel-screenshots':
+      if (activeScreenshotAbort) {
+        activeScreenshotAbort.abort();
+      } else {
+        send(serializeResponse({ id: cmd.id, type: 'error', error: 'No active screenshots to cancel' }));
+      }
+      break;
   }
 }
 
 if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
   log('Sidecar starting...');
 
-  browser = await chromium.launch({ headless: true });
-  context = await browser.newContext({
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    viewport: { width: 1280, height: 800 },
-    locale: 'en-US',
-  });
-  log('Browser initialized.');
+  await ensureBrowser(true);
+  log('Sidecar ready.');
 
   const rl = createInterface({ input: process.stdin, terminal: false });
 

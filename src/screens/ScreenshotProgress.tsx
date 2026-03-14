@@ -1,4 +1,5 @@
 import { useAppState, useAppDispatch } from '../context/AppContext';
+import { cancelScreenshots } from '../lib/tauri';
 
 function urlToPath(url: string): string {
   try {
@@ -6,6 +7,12 @@ function urlToPath(url: string): string {
   } catch {
     return url;
   }
+}
+
+function formatChunkFiles(file: string): string {
+  const parts = file.split(', ');
+  if (parts.length <= 3) return file;
+  return `${parts[0]}, ${parts[1]} … ${parts[parts.length - 1]} (${parts.length} chunks)`;
 }
 
 export function ScreenshotProgress() {
@@ -16,6 +23,17 @@ export function ScreenshotProgress() {
   const completed = entries.filter(([, v]) => v.status === 'done' || v.status === 'failed').length;
   const total = entries.length;
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+  const isRunning = state.screenshotStatus === 'running';
+
+  const handleStop = async () => {
+    try {
+      await cancelScreenshots();
+      dispatch({ type: 'SCREENSHOT_COMPLETE' });
+    } catch (err) {
+      console.error('Cancel screenshots failed:', err);
+    }
+  };
 
   const handleOpenFolder = async () => {
     try {
@@ -41,7 +59,7 @@ export function ScreenshotProgress() {
             <span className="screenshot-path">{urlToPath(url)}</span>
             <span className={`badge badge-${progress.status}`}>{progress.status}</span>
             {progress.status === 'done' && progress.file && (
-              <span className="screenshot-file">{progress.file}</span>
+              <span className="screenshot-file">{formatChunkFiles(progress.file)}</span>
             )}
             {progress.status === 'failed' && progress.error && (
               <span className="screenshot-error">{progress.error}</span>
@@ -50,16 +68,23 @@ export function ScreenshotProgress() {
         ))}
       </div>
 
-      {state.screenshotStatus === 'complete' && (
-        <div className="footer-actions" style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-          <button onClick={() => dispatch({ type: 'RESET' })} type="button" className="secondary-btn">
-            New Crawl
+      <div className="footer-actions" style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
+        {isRunning && (
+          <button onClick={handleStop} type="button" className="stop-btn">
+            Stop Screenshots
           </button>
-          <button onClick={handleOpenFolder} type="button" className="primary-btn">
-            Open Output Folder
-          </button>
-        </div>
-      )}
+        )}
+        {!isRunning && (
+          <>
+            <button onClick={() => dispatch({ type: 'RESET' })} type="button" className="secondary-btn">
+              New Crawl
+            </button>
+            <button onClick={handleOpenFolder} type="button" className="primary-btn">
+              Open Output Folder
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -32,8 +32,12 @@ pub async fn start_crawl(
     max_pages: u32,
     concurrency: u32,
     cookies: Vec<CookieParam>,
+    headless: bool,
+    login_url: Option<String>,
+    login_username: Option<String>,
+    login_password: Option<String>,
 ) -> Result<String, String> {
-    eprintln!("[tauri] start_crawl called: url={url}, max_depth={max_depth:?}, max_pages={max_pages}, concurrency={concurrency}");
+    eprintln!("[tauri] start_crawl called: url={url}, max_depth={max_depth:?}, max_pages={max_pages}, concurrency={concurrency}, headless={headless}");
     let id = state.next_id();
     let cmd = SidecarCommand::Crawl {
         id: id.clone(),
@@ -42,6 +46,10 @@ pub async fn start_crawl(
         max_pages,
         concurrency,
         cookies,
+        headless,
+        login_url,
+        login_username,
+        login_password,
     };
 
     let sidecar = state.sidecar.lock().map_err(|e| {
@@ -66,6 +74,9 @@ pub async fn start_screenshots(
     urls: Vec<String>,
     output_dir: String,
     cookies: Vec<CookieParam>,
+    chunk_height: Option<u32>,
+    screenshot_delay: f64,
+    headless: bool,
 ) -> Result<String, String> {
     let id = state.next_id();
     let cmd = SidecarCommand::Screenshot {
@@ -73,6 +84,9 @@ pub async fn start_screenshots(
         urls,
         output_dir,
         cookies,
+        chunk_height,
+        screenshot_delay,
+        headless,
     };
 
     let sidecar = state.sidecar.lock().map_err(|e| e.to_string())?;
@@ -85,6 +99,17 @@ pub async fn start_screenshots(
 pub async fn cancel_crawl(state: State<'_, AppState>) -> Result<(), String> {
     let id = state.next_id();
     let cmd = SidecarCommand::CancelCrawl { id };
+
+    let sidecar = state.sidecar.lock().map_err(|e| e.to_string())?;
+    let sidecar = sidecar.as_ref().ok_or("Sidecar not running")?;
+    sidecar.send(&cmd)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_screenshots(state: State<'_, AppState>) -> Result<(), String> {
+    let id = state.next_id();
+    let cmd = SidecarCommand::CancelScreenshots { id };
 
     let sidecar = state.sidecar.lock().map_err(|e| e.to_string())?;
     let sidecar = sidecar.as_ref().ok_or("Sidecar not running")?;

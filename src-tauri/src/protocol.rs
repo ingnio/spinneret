@@ -32,6 +32,13 @@ pub enum SidecarCommand {
         max_pages: u32,
         concurrency: u32,
         cookies: Vec<CookieParam>,
+        headless: bool,
+        #[serde(rename = "loginUrl", skip_serializing_if = "Option::is_none")]
+        login_url: Option<String>,
+        #[serde(rename = "loginUsername", skip_serializing_if = "Option::is_none")]
+        login_username: Option<String>,
+        #[serde(rename = "loginPassword", skip_serializing_if = "Option::is_none")]
+        login_password: Option<String>,
     },
     Screenshot {
         id: String,
@@ -39,8 +46,16 @@ pub enum SidecarCommand {
         #[serde(rename = "outputDir")]
         output_dir: String,
         cookies: Vec<CookieParam>,
+        #[serde(rename = "chunkHeight", skip_serializing_if = "Option::is_none")]
+        chunk_height: Option<u32>,
+        #[serde(rename = "screenshotDelay")]
+        screenshot_delay: f64,
+        headless: bool,
     },
     CancelCrawl {
+        id: String,
+    },
+    CancelScreenshots {
         id: String,
     },
 }

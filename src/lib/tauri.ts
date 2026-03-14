@@ -7,6 +7,10 @@ export async function startCrawl(
   maxPages: number,
   concurrency: number,
   cookies: CookieEntry[],
+  headless: boolean,
+  loginUrl: string | null,
+  loginUsername: string | null,
+  loginPassword: string | null,
 ): Promise<string> {
   return invoke('start_crawl', {
     url,
@@ -14,6 +18,10 @@ export async function startCrawl(
     maxPages,
     concurrency,
     cookies,
+    headless,
+    loginUrl: loginUrl || null,
+    loginUsername: loginUsername || null,
+    loginPassword: loginPassword || null,
   });
 }
 
@@ -21,12 +29,19 @@ export async function startScreenshots(
   urls: string[],
   outputDir: string,
   cookies: CookieEntry[],
+  chunkHeight: number | null,
+  screenshotDelay: number,
+  headless: boolean,
 ): Promise<string> {
-  return invoke('start_screenshots', { urls, outputDir, cookies });
+  return invoke('start_screenshots', { urls, outputDir, cookies, chunkHeight, screenshotDelay, headless });
 }
 
 export async function cancelCrawl(): Promise<void> {
   return invoke('cancel_crawl');
+}
+
+export async function cancelScreenshots(): Promise<void> {
+  return invoke('cancel_screenshots');
 }
 
 export async function selectOutputDir(): Promise<string | null> {

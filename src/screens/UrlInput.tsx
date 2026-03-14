@@ -46,6 +46,10 @@ export function UrlInput() {
         state.settings.maxPages,
         state.settings.concurrency,
         state.settings.cookies,
+        state.settings.headless,
+        state.settings.loginUrl,
+        state.settings.loginUsername,
+        state.settings.loginPassword,
       );
     } catch (err) {
       console.error('startCrawl invoke failed:', err);
