@@ -1,0 +1,213 @@
+import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react';
+
+export interface CookieEntry {
+  name: string;
+  value: string;
+  domain: string;
+  path?: string;
+}
+
+export interface PageNode {
+  url: string;
+  depth: number;
+  parentUrl: string;
+  status: 'discovered' | 'unreachable';
+  reason?: string;
+}
+
+export interface Settings {
+  maxDepth: number | null;
+  maxPages: number;
+  concurrency: number;
+  cookies: CookieEntry[];
+}
+
+export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
+export type ScreenshotStatus = 'idle' | 'running' | 'complete' | 'error';
+export type PageScreenshotStatus = 'pending' | 'in-progress' | 'done' | 'failed';
+
+export interface AppState {
+  url: string;
+  settings: Settings;
+  pages: Map<string, PageNode>;
+  selection: Set<string>;
+  crawlStatus: CrawlStatus;
+  crawlStoppedEarly: boolean;
+  screenshotStatus: ScreenshotStatus;
+  screenshotProgress: Map<string, { status: PageScreenshotStatus; file?: string; error?: string }>;
+  outputDir: string;
+}
+
+const defaultSettings: Settings = {
+  maxDepth: null,
+  maxPages: 500,
+  concurrency: 5,
+  cookies: [],
+};
+
+export const initialState: AppState = {
+  url: '',
+  settings: defaultSettings,
+  pages: new Map(),
+  selection: new Set(),
+  crawlStatus: 'idle',
+  crawlStoppedEarly: false,
+  screenshotStatus: 'idle',
+  screenshotProgress: new Map(),
+  outputDir: '',
+};
+
+export type Action =
+  | { type: 'SET_URL'; url: string }
+  | { type: 'SET_SETTINGS'; settings: Partial<Settings> }
+  | { type: 'START_CRAWL' }
+  | { type: 'PAGE_DISCOVERED'; page: PageNode }
+  | { type: 'PAGE_UNREACHABLE'; url: string; reason: string }
+  | { type: 'CRAWL_COMPLETE'; total: number; stoppedEarly: boolean }
+  | { type: 'CRAWL_CANCELLED' }
+  | { type: 'CRAWL_ERROR'; error: string }
+  | { type: 'TOGGLE_PAGE'; url: string }
+  | { type: 'SELECT_ALL' }
+  | { type: 'DESELECT_ALL' }
+  | { type: 'SET_OUTPUT_DIR'; dir: string }
+  | { type: 'START_SCREENSHOTS' }
+  | { type: 'SCREENSHOT_PROGRESS'; url: string; status: 'done' | 'failed'; file?: string; error?: string }
+  | { type: 'SCREENSHOT_COMPLETE' }
+  | { type: 'SIDECAR_ERROR'; error: string }
+  | { type: 'RESET' };
+
+export function appReducer(state: AppState, action: Action): AppState {
+  switch (action.type) {
+    case 'SET_URL':
+      return { ...state, url: action.url };
+
+    case 'SET_SETTINGS':
+      return { ...state, settings: { ...state.settings, ...action.settings } };
+
+    case 'START_CRAWL': {
+      let outputDir = state.outputDir;
+      if (!outputDir) {
+        try {
+          const domain = new URL(state.url).hostname;
+          const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          outputDir = `~/Documents/Spinneret/${domain}-${timestamp}`;
+        } catch {
+          outputDir = '~/Documents/Spinneret/output';
+        }
+      }
+      return {
+        ...state,
+        crawlStatus: 'crawling',
+        pages: new Map(),
+        selection: new Set(),
+        crawlStoppedEarly: false,
+        outputDir,
+      };
+    }
+
+    case 'PAGE_DISCOVERED': {
+      const pages = new Map(state.pages);
+      pages.set(action.page.url, action.page);
+      const selection = new Set(state.selection);
+      selection.add(action.page.url);
+      return { ...state, pages, selection };
+    }
+
+    case 'PAGE_UNREACHABLE': {
+      const pages = new Map(state.pages);
+      pages.set(action.url, {
+        url: action.url,
+        depth: 0,
+        parentUrl: '',
+        status: 'unreachable',
+        reason: action.reason,
+      });
+      return { ...state, pages };
+    }
+
+    case 'CRAWL_COMPLETE':
+      return { ...state, crawlStatus: 'complete', crawlStoppedEarly: action.stoppedEarly };
+
+    case 'CRAWL_CANCELLED':
+      return { ...state, crawlStatus: 'cancelled' };
+
+    case 'CRAWL_ERROR':
+      return { ...state, crawlStatus: 'error' };
+
+    case 'TOGGLE_PAGE': {
+      const selection = new Set(state.selection);
+      if (selection.has(action.url)) {
+        selection.delete(action.url);
+      } else {
+        selection.add(action.url);
+      }
+      return { ...state, selection };
+    }
+
+    case 'SELECT_ALL': {
+      const selection = new Set<string>();
+      for (const [url, page] of state.pages) {
+        if (page.status === 'discovered') selection.add(url);
+      }
+      return { ...state, selection };
+    }
+
+    case 'DESELECT_ALL':
+      return { ...state, selection: new Set() };
+
+    case 'SET_OUTPUT_DIR':
+      return { ...state, outputDir: action.dir };
+
+    case 'START_SCREENSHOTS': {
+      const progress = new Map<string, { status: PageScreenshotStatus }>();
+      for (const url of state.selection) {
+        progress.set(url, { status: 'pending' });
+      }
+      return { ...state, screenshotStatus: 'running', screenshotProgress: progress };
+    }
+
+    case 'SCREENSHOT_PROGRESS': {
+      const progress = new Map(state.screenshotProgress);
+      progress.set(action.url, {
+        status: action.status,
+        file: action.file,
+        error: action.error,
+      });
+      return { ...state, screenshotProgress: progress };
+    }
+
+    case 'SCREENSHOT_COMPLETE':
+      return { ...state, screenshotStatus: 'complete' };
+
+    case 'SIDECAR_ERROR':
+      return { ...state, crawlStatus: 'error', screenshotStatus: 'error' };
+
+    case 'RESET':
+      return { ...initialState };
+
+    default:
+      return state;
+  }
+}
+
+const AppContext = createContext<AppState>(initialState);
+const DispatchContext = createContext<Dispatch<Action>>(() => {});
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(appReducer, initialState);
+  return (
+    <AppContext.Provider value={state}>
+      <DispatchContext.Provider value={dispatch}>
+        {children}
+      </DispatchContext.Provider>
+    </AppContext.Provider>
+  );
+}
+
+export function useAppState() {
+  return useContext(AppContext);
+}
+
+export function useAppDispatch() {
+  return useContext(DispatchContext);
+}

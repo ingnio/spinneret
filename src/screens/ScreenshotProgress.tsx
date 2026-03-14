@@ -1,0 +1,55 @@
+import { useAppState } from '../context/AppContext';
+
+function urlToPath(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+export function ScreenshotProgress() {
+  const state = useAppState();
+
+  const entries = Array.from(state.screenshotProgress.entries());
+  const completed = entries.filter(([, v]) => v.status === 'done' || v.status === 'failed').length;
+  const total = entries.length;
+  const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+  const handleOpenFolder = async () => {
+    const { open } = await import('@tauri-apps/plugin-shell');
+    await open(state.outputDir);
+  };
+
+  return (
+    <div className="screen screenshot-screen">
+      <h2>Screenshots</h2>
+
+      <div className="progress-bar-container">
+        <div className="progress-bar" style={{ width: `${percent}%` }} />
+        <span className="progress-text">{completed} of {total} pages completed</span>
+      </div>
+
+      <div className="screenshot-list">
+        {entries.map(([url, progress]) => (
+          <div key={url} className={`screenshot-item status-${progress.status}`}>
+            <span className="screenshot-path">{urlToPath(url)}</span>
+            <span className={`badge badge-${progress.status}`}>{progress.status}</span>
+            {progress.status === 'done' && progress.file && (
+              <span className="screenshot-file">{progress.file}</span>
+            )}
+            {progress.status === 'failed' && progress.error && (
+              <span className="screenshot-error">{progress.error}</span>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {state.screenshotStatus === 'complete' && (
+        <button onClick={handleOpenFolder} type="button" className="primary-btn">
+          Open Output Folder
+        </button>
+      )}
+    </div>
+  );
+}
