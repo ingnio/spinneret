@@ -104,40 +104,133 @@ Josh types URL → Frontend calls Tauri command → Tauri messages sidecar
 
 ---
 
+## URL Canonicalization
+
+Before enqueuing or deduplicating, every URL is normalized to a **canonical form**:
+
+- **Scope:** Same-origin only — scheme + host + port must match the seed URL exactly. Subdomains are excluded (e.g. `subdomain.example.com` is excluded when seed is `example.com`).
+- **Redirects:** Follow redirects; the final URL after all redirects is the canonical URL used for deduplication and display.
+- **Fragments:** Strip `#` fragments entirely.
+- **Query parameters:** Strip all query parameters by default. (No query-param-aware crawling in v1.)
+- **Trailing slash:** Normalize to no trailing slash on paths (except root `/`).
+- **Host/port:** Lowercase host; strip default ports (`:80` for http, `:443` for https).
+- **Duplicate detection:** After canonicalization, exact string match on the canonical URL.
+
+---
+
+## Crawl Behaviour
+
+**Additional limits & controls:**
+- **maxPages** — hard cap on total pages crawled (default: 500). When reached, crawl stops and a `crawl-complete` message is emitted with `{ stoppedEarly: true }`.
+- **maxDepth** — maximum link depth from seed URL (default: null = unlimited).
+- **concurrency** — parallel pages open at once during crawl (default: 5).
+- **Cancel** — a `{ "type": "cancel-crawl" }` command stops the crawl immediately; the UI exposes a "Cancel" button while crawling is in progress.
+
+**Tree model for multi-parent URLs:**
+- A page may be linked from multiple parent pages. The **first-seen parent** is used as the canonical parent in the tree.
+- Subsequent links to the same canonical URL are ignored (URL already discovered).
+
+---
+
+## Crawler (Sidecar — Crawl Phase)
+
+**Command received:**
+```json
+{
+  "id": "req-1",
+  "type": "crawl",
+  "url": "https://example.com",
+  "maxDepth": 3,
+  "maxPages": 500,
+  "concurrency": 5,
+  "cookies": [
+    { "name": "session", "value": "abc123", "domain": "example.com", "path": "/" }
+  ]
+}
+```
+
+`cookies` is an array of structured cookie objects. Each object: `name` (required), `value` (required), `domain` (required), `path` (optional, default `/`), `httpOnly` (optional), `secure` (optional).
+
+**Behaviour:**
+- Launches a single Chromium browser instance
+- Visits the seed URL, extracts all `<a href>` links
+- Filters to same-origin links only (see URL Canonicalization section)
+- Respects `maxDepth`, `maxPages`, and `concurrency`
+- Skips: duplicate canonical URLs, anchor-only links (`#`), `mailto:` / `tel:` links, common asset extensions (`.pdf`, `.jpg`, `.jpeg`, `.png`, `.gif`, `.svg`, `.css`, `.js`, `.woff`, `.woff2`)
+- Sets cookies on the browser context before starting if provided
+- Sends logs to **stderr** (never stdout); stdout is reserved for protocol JSON
+
+**Streamed responses (newline-delimited JSON on stdout):**
+```json
+{ "id": "req-1", "type": "page-discovered", "url": "https://example.com/about", "depth": 1, "parentUrl": "https://example.com" }
+{ "id": "req-1", "type": "page-unreachable", "url": "https://example.com/broken", "reason": "HTTP 404" }
+{ "id": "req-1", "type": "crawl-complete", "total": 42, "stoppedEarly": false }
+```
+
+---
+
 ## Screenshot Engine (Sidecar — Screenshot Phase)
 
 **Command received:**
 ```json
-{ "type": "screenshot", "urls": ["https://example.com/about"], "outputDir": "/path/to/output", "cookies": "name=value; ..." }
+{
+  "id": "req-2",
+  "type": "screenshot",
+  "urls": ["https://example.com/about"],
+  "outputDir": "/path/to/output",
+  "cookies": [
+    { "name": "session", "value": "abc123", "domain": "example.com", "path": "/" }
+  ]
+}
 ```
 
 **Behaviour:**
 - Reuses the existing browser instance from the crawl phase
 - Screenshots each URL at **1280×800 viewport**, full-page (scrolling)
+- **Readiness strategy:** Wait for `networkidle` (no network activity for 500ms) before capturing. Per-page timeout: 30 seconds. No automatic retry on failure.
 - Applies cookies to the browser context if provided
 - Saves each as PNG to `outputDir`
 
 **Output file naming:**
-- URL path segments joined by `-`, leading/trailing slashes stripped
-- Truncated to 200 characters to avoid filesystem limits
+- URL path segments joined by `-`, leading/trailing slashes stripped, query strings and fragments stripped
+- Characters invalid on Windows/macOS/Linux file systems replaced with `_`
+- Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) suffixed with `_`
+- Filename (excluding `.png`) truncated to 150 characters
+- Collision handling: if a generated filename already exists in the output folder, append a `-<n>` suffix (e.g. `about-2.png`)
 - Root `/` → `index.png`
 - `/about/our-team` → `about-our-team.png`
-- Query strings and fragments stripped
 
-**Streamed response (one per page):**
+**Streamed responses:**
 ```json
-{ "type": "progress", "url": "https://example.com/about", "status": "done", "file": "about.png" }
-{ "type": "progress", "url": "https://example.com/broken", "status": "failed", "error": "Navigation timeout" }
+{ "id": "req-2", "type": "screenshot-progress", "url": "https://example.com/about", "status": "done", "file": "about.png" }
+{ "id": "req-2", "type": "screenshot-progress", "url": "https://example.com/broken", "status": "failed", "error": "Navigation timeout" }
+{ "id": "req-2", "type": "screenshot-complete" }
 ```
 
 ---
 
 ## Tauri ↔ Sidecar IPC
 
-- Communication via **newline-delimited JSON** over stdin/stdout
-- Sidecar spawned on app start, kept alive for the session
+**Protocol:** Newline-delimited JSON (NDJSON) over stdin/stdout. Sidecar logs go to **stderr only**.
+
+**Message envelope** (all messages, both directions):
+```typescript
+{ id: string, type: string, ...payload }
+```
+- `id`: request ID set by caller; echoed back in all response messages for that request
+- `type`: discriminates the message kind
+- Error responses include `{ id, type: "error", error: string }`
+
+**Lifecycle:**
+- Sidecar is spawned on app start and kept alive for the session
 - Tauri forwards all sidecar stdout messages to the frontend as Tauri events
-- On sidecar crash: Tauri detects process exit, emits a `sidecar-error` event; frontend shows an error dialog with a "Retry" option
+- On sidecar crash: Tauri detects process exit, emits a `sidecar-error` event; frontend shows an error dialog with a "Retry" option; Tauri respawns the sidecar on retry
+
+**Sidecar packaging:**
+- The Node.js sidecar is compiled to a standalone executable using `pkg` (or equivalent), bundling the Node runtime and all JS dependencies
+- No separate Node.js installation required on the end user's machine
+- The sidecar binary is included in Tauri's `externalBin` configuration and bundled into the installer
+- A startup health-check command (`{ "type": "ping" }` → `{ "type": "pong" }`) is sent by Tauri after spawning; if no response within 5 seconds, the app shows an error
 
 ---
 
@@ -149,10 +242,15 @@ State shape:
 ```typescript
 {
   url: string
-  settings: { maxDepth: number | null, concurrency: number, cookies: string }
-  pages: Map<string, PageNode>   // url → node
-  selection: Set<string>         // selected urls
-  crawlStatus: 'idle' | 'crawling' | 'complete' | 'error'
+  settings: {
+    maxDepth: number | null
+    maxPages: number          // default 500
+    concurrency: number       // default 5
+    cookies: CookieObject[]   // structured array
+  }
+  pages: Map<string, PageNode>   // canonical url → node
+  selection: Set<string>         // selected canonical urls
+  crawlStatus: 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error'
   screenshotStatus: 'idle' | 'running' | 'complete' | 'error'
   screenshotProgress: Map<string, 'pending' | 'in-progress' | 'done' | 'failed'>
   outputDir: string
@@ -166,10 +264,12 @@ State shape:
 | Error | Behaviour |
 |---|---|
 | Invalid URL (input) | Client-side validation, inline error message, crawl not started |
-| Unreachable page (crawl) | Node marked `unreachable`, unchecked by default, still visible in tree |
+| Unreachable page (crawl) | `page-unreachable` event received; node shown unchecked in tree |
+| maxPages reached | `crawl-complete` with `stoppedEarly: true`; UI shows a warning banner |
 | Screenshot failure | Page marked `failed` with inline error; remaining pages continue |
-| Sidecar crash | Error dialog shown; user can retry; Tauri respawns sidecar |
-| Network timeout | Configurable via Playwright defaults (30s); treated as unreachable/failed |
+| Sidecar crash | `sidecar-error` event; error dialog shown; user can retry; Tauri respawns sidecar |
+| Sidecar startup timeout | No `pong` within 5s; app shows startup error dialog |
+| Network timeout (screenshot) | 30s per page; treated as `failed` |
 
 ---
 
