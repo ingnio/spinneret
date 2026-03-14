@@ -4,7 +4,7 @@ import type { CrawlCommand } from '../src/protocol.js';
 
 // Helper to create a mock page that returns the given links
 function mockPage(links: string[], status = 200) {
-  const gotoResponse = status >= 400 ? null : { status: () => status };
+  const gotoResponse = { status: () => status };
   return {
     goto: vi.fn().mockResolvedValue(gotoResponse),
     $$eval: vi.fn().mockResolvedValue(links),
