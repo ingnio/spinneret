@@ -90,7 +90,11 @@ if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
   log('Sidecar starting...');
 
   browser = await chromium.launch({ headless: true });
-  context = await browser.newContext();
+  context = await browser.newContext({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    viewport: { width: 1280, height: 800 },
+    locale: 'en-US',
+  });
   log('Browser initialized.');
 
   const rl = createInterface({ input: process.stdin, terminal: false });

@@ -7,10 +7,11 @@ interface Props {
 }
 
 export function TreeNode({ path, status, checked, reason, onToggle }: Props) {
+  const isUnreachable = status === 'unreachable';
   return (
     <div className={`tree-node ${status}`}>
       <label>
-        <input type="checkbox" checked={checked} onChange={onToggle} />
+        <input type="checkbox" checked={checked} onChange={onToggle} disabled={isUnreachable} />
         <span className="tree-path">{path}</span>
         <span className={`badge badge-${status}`}>{status}</span>
       </label>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAppState, useAppDispatch } from '../context/AppContext';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { startCrawl } from '../lib/tauri';
+import { documentDir, join } from '@tauri-apps/api/path';
 
 function isValidUrl(str: string): boolean {
   try {
@@ -23,6 +24,20 @@ export function UrlInput() {
       return;
     }
     setError('');
+
+    // Compute default output directory if not already set
+    if (!state.outputDir) {
+      try {
+        const domain = new URL(state.url).hostname;
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const docs = await documentDir();
+        const dir = await join(docs, 'Spinneret', `${domain}-${timestamp}`);
+        dispatch({ type: 'SET_OUTPUT_DIR', dir });
+      } catch {
+        // Fallback — will be empty, user can pick manually
+      }
+    }
+
     dispatch({ type: 'START_CRAWL' });
     try {
       await startCrawl(
@@ -33,6 +48,7 @@ export function UrlInput() {
         state.settings.cookies,
       );
     } catch (err) {
+      console.error('startCrawl invoke failed:', err);
       dispatch({ type: 'CRAWL_ERROR', error: String(err) });
     }
   };

@@ -1,4 +1,4 @@
-import { useAppState } from '../context/AppContext';
+import { useAppState, useAppDispatch } from '../context/AppContext';
 
 function urlToPath(url: string): string {
   try {
@@ -10,6 +10,7 @@ function urlToPath(url: string): string {
 
 export function ScreenshotProgress() {
   const state = useAppState();
+  const dispatch = useAppDispatch();
 
   const entries = Array.from(state.screenshotProgress.entries());
   const completed = entries.filter(([, v]) => v.status === 'done' || v.status === 'failed').length;
@@ -17,8 +18,12 @@ export function ScreenshotProgress() {
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   const handleOpenFolder = async () => {
-    const { open } = await import('@tauri-apps/plugin-shell');
-    await open(state.outputDir);
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('open_folder', { path: state.outputDir });
+    } catch (err) {
+      console.error('Failed to open folder:', err);
+    }
   };
 
   return (
@@ -46,9 +51,14 @@ export function ScreenshotProgress() {
       </div>
 
       {state.screenshotStatus === 'complete' && (
-        <button onClick={handleOpenFolder} type="button" className="primary-btn">
-          Open Output Folder
-        </button>
+        <div className="footer-actions" style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
+          <button onClick={() => dispatch({ type: 'RESET' })} type="button" className="secondary-btn">
+            New Crawl
+          </button>
+          <button onClick={handleOpenFolder} type="button" className="primary-btn">
+            Open Output Folder
+          </button>
+        </div>
       )}
     </div>
   );

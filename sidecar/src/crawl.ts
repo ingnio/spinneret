@@ -59,8 +59,8 @@ export async function crawl(
         const page = await deps.newPage();
         try {
           const response = await page.goto(entry.url, {
-            waitUntil: 'networkidle',
-            timeout: 30_000,
+            waitUntil: 'domcontentloaded',
+            timeout: 15_000,
           });
 
           if (!response || response.status() >= 400) {

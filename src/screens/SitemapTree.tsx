@@ -51,12 +51,15 @@ export function SitemapTree() {
   return (
     <div className="screen sitemap-screen">
       <div className="sitemap-header">
-        <h2>{state.pages.size} pages found</h2>
+        <h2>
+          {state.pages.size} pages found
+          {isCrawling && <span className="crawling-indicator">crawling</span>}
+        </h2>
         <div className="sitemap-controls">
           <button onClick={() => dispatch({ type: 'SELECT_ALL' })} type="button">Select All</button>
           <button onClick={() => dispatch({ type: 'DESELECT_ALL' })} type="button">Deselect All</button>
           {isCrawling && (
-            <button onClick={handleCancel} type="button" className="cancel-btn">Cancel</button>
+            <button onClick={handleCancel} type="button" className="stop-btn">Stop Crawl</button>
           )}
         </div>
       </div>
@@ -86,14 +89,23 @@ export function SitemapTree() {
             <span>Output: {state.outputDir || '(default)'}</span>
             <button onClick={handleSelectDir} type="button">Change</button>
           </div>
-          <button
-            onClick={handleStartScreenshots}
-            type="button"
-            className="primary-btn"
-            disabled={state.selection.size === 0}
-          >
-            Start Screenshots ({state.selection.size} pages)
-          </button>
+          <div className="footer-actions">
+            <button
+              onClick={() => dispatch({ type: 'RESET' })}
+              type="button"
+              className="secondary-btn"
+            >
+              New Crawl
+            </button>
+            <button
+              onClick={handleStartScreenshots}
+              type="button"
+              className="primary-btn"
+              disabled={state.selection.size === 0}
+            >
+              Start Screenshots ({state.selection.size} pages)
+            </button>
+          </div>
         </div>
       )}
     </div>
