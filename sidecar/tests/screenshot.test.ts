@@ -1,0 +1,167 @@
+import { describe, it, expect, vi } from 'vitest';
+import { takeScreenshots, type ScreenshotDeps } from '../src/screenshot.js';
+import type { ScreenshotCommand } from '../src/protocol.js';
+
+function makeDeps(opts?: {
+  failUrls?: Set<string>;
+}): ScreenshotDeps {
+  const failUrls = opts?.failUrls ?? new Set();
+  return {
+    newPage: vi.fn().mockImplementation(async () => ({
+      setViewportSize: vi.fn().mockResolvedValue(undefined),
+      goto: vi.fn().mockImplementation(async (url: string) => {
+        if (failUrls.has(url)) throw new Error('Navigation timeout');
+        return { status: () => 200 };
+      }),
+      screenshot: vi.fn().mockResolvedValue(Buffer.from('fake-png')),
+      close: vi.fn().mockResolvedValue(undefined),
+    })),
+    writeFile: vi.fn().mockResolvedValue(undefined),
+    ensureDir: vi.fn().mockResolvedValue(undefined),
+    existingFiles: new Set<string>(),
+  };
+}
+
+describe('takeScreenshots', () => {
+  it('screenshots a single URL and emits done', async () => {
+    const deps = makeDeps();
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-2',
+      type: 'screenshot',
+      urls: ['https://example.com/about'],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    const progress = emitted.filter((m: any) => m.type === 'screenshot-progress');
+    expect(progress).toHaveLength(1);
+    expect((progress[0] as any).status).toBe('done');
+    expect((progress[0] as any).file).toBe('about.png');
+
+    const complete = emitted.find((m: any) => m.type === 'screenshot-complete');
+    expect(complete).toBeDefined();
+  });
+
+  it('emits failed status when navigation fails', async () => {
+    const deps = makeDeps({ failUrls: new Set(['https://example.com/broken']) });
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-2',
+      type: 'screenshot',
+      urls: ['https://example.com/broken'],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    const progress = emitted.filter((m: any) => m.type === 'screenshot-progress');
+    expect(progress).toHaveLength(1);
+    expect((progress[0] as any).status).toBe('failed');
+    expect((progress[0] as any).error).toContain('Navigation timeout');
+  });
+
+  it('continues after a failed page', async () => {
+    const deps = makeDeps({ failUrls: new Set(['https://example.com/broken']) });
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-2',
+      type: 'screenshot',
+      urls: [
+        'https://example.com/about',
+        'https://example.com/broken',
+        'https://example.com/contact',
+      ],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    const progress = emitted.filter((m: any) => m.type === 'screenshot-progress');
+    expect(progress).toHaveLength(3);
+
+    const done = progress.filter((m: any) => m.status === 'done');
+    const failed = progress.filter((m: any) => m.status === 'failed');
+    expect(done).toHaveLength(2);
+    expect(failed).toHaveLength(1);
+  });
+
+  it('saves PNGs to outputDir with correct filenames', async () => {
+    const deps = makeDeps();
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-2',
+      type: 'screenshot',
+      urls: ['https://example.com/', 'https://example.com/about/team'],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    expect(deps.writeFile).toHaveBeenCalledTimes(2);
+    const paths = (deps.writeFile as any).mock.calls.map((c: any[]) => c[0]);
+    expect(paths).toContain('/tmp/output/index.png');
+    expect(paths).toContain('/tmp/output/about-team.png');
+  });
+
+  it('deduplicates filenames when URLs produce the same name', async () => {
+    const deps = makeDeps();
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    const cmd: ScreenshotCommand = {
+      id: 'req-2',
+      type: 'screenshot',
+      urls: ['https://example.com/about', 'https://example.com/about'],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+
+    await takeScreenshots(cmd, emit, deps);
+
+    const progress = emitted.filter((m: any) => m.type === 'screenshot-progress' && m.status === 'done');
+    const files = progress.map((m: any) => m.file);
+    expect(files[0]).toBe('about.png');
+    expect(files[1]).toBe('about-2.png');
+  });
+
+  it('sets viewport to 1280x800', async () => {
+    let capturedViewport: { width: number; height: number } | null = null;
+    const deps: ScreenshotDeps = {
+      newPage: vi.fn().mockImplementation(async () => ({
+        setViewportSize: vi.fn().mockImplementation(async (size: { width: number; height: number }) => {
+          capturedViewport = size;
+        }),
+        goto: vi.fn().mockResolvedValue({ status: () => 200 }),
+        screenshot: vi.fn().mockResolvedValue(Buffer.from('fake-png')),
+        close: vi.fn().mockResolvedValue(undefined),
+      })),
+      writeFile: vi.fn().mockResolvedValue(undefined),
+      ensureDir: vi.fn().mockResolvedValue(undefined),
+      existingFiles: new Set(),
+    };
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    await takeScreenshots({
+      id: 'req-2', type: 'screenshot',
+      urls: ['https://example.com/about'],
+      outputDir: '/tmp/output', cookies: [],
+    }, emit, deps);
+
+    expect(capturedViewport).toEqual({ width: 1280, height: 800 });
+  });
+});
