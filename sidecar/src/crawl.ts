@@ -4,6 +4,7 @@ import { serializeResponse, type CrawlCommand } from './protocol.js';
 export interface CrawlDeps {
   newPage: () => Promise<{
     goto: (url: string, opts?: { waitUntil?: string; timeout?: number }) => Promise<{ status: () => number } | null>;
+    url: () => string;
     $$eval: (selector: string, fn: (els: Element[]) => string[]) => Promise<string[]>;
     close: () => Promise<void>;
   }>;
@@ -70,6 +71,16 @@ export async function crawl(
               reason: response ? `HTTP ${response.status()}` : 'No response',
             }));
             return [];
+          }
+
+          // Use the final URL after redirects as the canonical URL
+          const finalUrl = canonicalizeUrl(page.url());
+          if (finalUrl !== entry.url && seen.has(finalUrl)) {
+            // Redirect landed on an already-seen page — skip link extraction
+            return [];
+          }
+          if (finalUrl !== entry.url) {
+            seen.add(finalUrl);
           }
 
           // Extract links

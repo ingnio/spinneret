@@ -13,21 +13,26 @@ function mockPage(links: string[], status = 200) {
 }
 
 // Helper to create mock deps
-function makeDeps(pagesByUrl: Record<string, ReturnType<typeof mockPage>>): CrawlDeps {
+function makeDeps(
+  pagesByUrl: Record<string, ReturnType<typeof mockPage>>,
+  redirects?: Record<string, string>,
+): CrawlDeps {
   const fallbackPage = mockPage([], 404);
   return {
     newPage: vi.fn().mockImplementation(async () => {
+      let lastUrl = '';
       // Return a page that routes goto calls based on the URL
       const page = {
         goto: vi.fn().mockImplementation(async (url: string) => {
+          // Simulate redirect: store the final URL
+          lastUrl = redirects?.[url] ?? url;
           const mapped = pagesByUrl[url] ?? fallbackPage;
           return mapped.goto();
         }),
+        url: () => lastUrl,
         $$eval: vi.fn().mockImplementation(async (_sel: string, _fn: unknown) => {
-          // We need to know which URL was visited to return the right links.
-          // Use the last goto call's URL.
-          const lastUrl = page.goto.mock.calls.at(-1)?.[0] as string;
-          const mapped = pagesByUrl[lastUrl] ?? fallbackPage;
+          const gotoUrl = page.goto.mock.calls.at(-1)?.[0] as string;
+          const mapped = pagesByUrl[gotoUrl] ?? fallbackPage;
           return mapped.$$eval();
         }),
         close: vi.fn().mockResolvedValue(undefined),
@@ -225,6 +230,32 @@ describe('crawl', () => {
     const about = emitted.find((m: any) => m.type === 'page-discovered' && (m as any).url === 'https://example.com/about') as any;
     expect(about.parentUrl).toBe('https://example.com/');
     expect(about.depth).toBe(1);
+  });
+
+  it('deduplicates pages that redirect to already-seen URLs', async () => {
+    const pages = {
+      'https://example.com/': mockPage(['https://example.com/old', 'https://example.com/about']),
+      'https://example.com/old': mockPage(['https://example.com/other']),
+      'https://example.com/about': mockPage([]),
+    };
+    // /old redirects to /about (which is already seen)
+    const redirects = {
+      'https://example.com/old': 'https://example.com/about',
+    };
+    const deps = makeDeps(pages, redirects);
+    const emitted: unknown[] = [];
+    const emit = (json: string) => emitted.push(JSON.parse(json));
+
+    await crawl({
+      id: 'req-1', type: 'crawl', url: 'https://example.com/',
+      maxDepth: null, maxPages: 500, concurrency: 1, cookies: [],
+    }, emit, deps);
+
+    const discovered = emitted.filter((m: any) => m.type === 'page-discovered');
+    // Seed + /old + /about = 3 discovered, but /old's links should be skipped
+    // because it redirected to /about which is already seen
+    const urls = discovered.map((m: any) => m.url);
+    expect(urls).not.toContain('https://example.com/other');
   });
 
   it('supports cancellation', async () => {
