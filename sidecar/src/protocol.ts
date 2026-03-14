@@ -1,0 +1,116 @@
+// --- Cookie type ---
+
+export interface CookieParam {
+  name: string;
+  value: string;
+  domain: string;
+  path?: string;
+  httpOnly?: boolean;
+  secure?: boolean;
+}
+
+// --- Inbound commands (Tauri → Sidecar) ---
+
+export interface PingCommand {
+  id: string;
+  type: 'ping';
+}
+
+export interface CrawlCommand {
+  id: string;
+  type: 'crawl';
+  url: string;
+  maxDepth: number | null;
+  maxPages: number;
+  concurrency: number;
+  cookies: CookieParam[];
+}
+
+export interface ScreenshotCommand {
+  id: string;
+  type: 'screenshot';
+  urls: string[];
+  outputDir: string;
+  cookies: CookieParam[];
+}
+
+export interface CancelCrawlCommand {
+  id: string;
+  type: 'cancel-crawl';
+}
+
+export type Command = PingCommand | CrawlCommand | ScreenshotCommand | CancelCrawlCommand;
+
+// --- Outbound responses (Sidecar → Tauri) ---
+
+export interface PongResponse {
+  id: string;
+  type: 'pong';
+}
+
+export interface PageDiscoveredResponse {
+  id: string;
+  type: 'page-discovered';
+  url: string;
+  depth: number;
+  parentUrl: string;
+}
+
+export interface PageUnreachableResponse {
+  id: string;
+  type: 'page-unreachable';
+  url: string;
+  reason: string;
+}
+
+export interface CrawlCompleteResponse {
+  id: string;
+  type: 'crawl-complete';
+  total: number;
+  stoppedEarly: boolean;
+}
+
+export interface ScreenshotProgressResponse {
+  id: string;
+  type: 'screenshot-progress';
+  url: string;
+  status: 'done' | 'failed';
+  file?: string;
+  error?: string;
+}
+
+export interface ScreenshotCompleteResponse {
+  id: string;
+  type: 'screenshot-complete';
+}
+
+export interface ErrorResponse {
+  id: string;
+  type: 'error';
+  error: string;
+}
+
+export type Response =
+  | PongResponse
+  | PageDiscoveredResponse
+  | PageUnreachableResponse
+  | CrawlCompleteResponse
+  | ScreenshotProgressResponse
+  | ScreenshotCompleteResponse
+  | ErrorResponse;
+
+// --- Parsing & Serialization ---
+
+const VALID_COMMAND_TYPES = new Set(['ping', 'crawl', 'screenshot', 'cancel-crawl']);
+
+export function parseCommand(line: string): Command {
+  const parsed = JSON.parse(line);
+  if (!VALID_COMMAND_TYPES.has(parsed.type)) {
+    throw new Error(`Unknown command type: ${parsed.type}`);
+  }
+  return parsed as Command;
+}
+
+export function serializeResponse(response: Response): string {
+  return JSON.stringify(response);
+}
