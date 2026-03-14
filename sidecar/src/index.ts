@@ -1,6 +1,10 @@
 import { createInterface } from 'node:readline';
+import { writeFile, mkdir } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
+import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { parseCommand, serializeResponse, type Command } from './protocol.js';
 import { crawl, type CrawlDeps } from './crawl.js';
+import { takeScreenshots, type ScreenshotDeps } from './screenshot.js';
 
 function emit(line: string): void {
   process.stdout.write(line + '\n');
@@ -10,17 +14,35 @@ function log(...args: unknown[]): void {
   console.error('[sidecar]', ...args);
 }
 
-// Track active crawl for cancellation
 let activeCrawlAbort: AbortController | null = null;
+let browser: Browser | null = null;
+let context: BrowserContext | null = null;
 
-export function createBrowserDeps(context: { newPage: () => Promise<any> }): CrawlDeps {
-  return { newPage: () => context.newPage() };
+function getCrawlDeps(): CrawlDeps {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { newPage: () => context!.newPage() as any };
+}
+
+function getScreenshotDeps(outputDir: string): ScreenshotDeps {
+  let existingFiles: Set<string>;
+  try {
+    existingFiles = new Set(readdirSync(outputDir));
+  } catch {
+    existingFiles = new Set();
+  }
+  return {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    newPage: () => context!.newPage() as any,
+    writeFile: (path: string, data: Buffer) => writeFile(path, data),
+    ensureDir: (dir: string) => mkdir(dir, { recursive: true }).then(() => {}),
+    existingFiles,
+  };
 }
 
 export async function handleCommand(
   cmd: Command,
   send: (json: string) => void,
-  deps?: { crawlDeps?: CrawlDeps },
+  deps?: { crawlDeps?: CrawlDeps; screenshotDeps?: (outputDir: string) => ScreenshotDeps },
 ): Promise<void> {
   switch (cmd.type) {
     case 'ping':
@@ -28,13 +50,14 @@ export async function handleCommand(
       break;
 
     case 'crawl': {
-      if (!deps?.crawlDeps) {
+      const crawlDeps = deps?.crawlDeps ?? getCrawlDeps();
+      if (!context && !deps?.crawlDeps) {
         send(serializeResponse({ id: cmd.id, type: 'error', error: 'Browser not initialized' }));
         return;
       }
       activeCrawlAbort = new AbortController();
       try {
-        await crawl(cmd, send, deps.crawlDeps, activeCrawlAbort.signal);
+        await crawl(cmd, send, crawlDeps, activeCrawlAbort.signal);
       } finally {
         activeCrawlAbort = null;
       }
@@ -42,8 +65,6 @@ export async function handleCommand(
     }
 
     case 'cancel-crawl':
-      // Only signal abort — the crawl function itself emits crawl-complete
-      // with the accurate count when it detects the abort signal.
       if (activeCrawlAbort) {
         activeCrawlAbort.abort();
       } else {
@@ -51,20 +72,26 @@ export async function handleCommand(
       }
       break;
 
-    case 'screenshot':
-      // Stub — implemented in Task 9
-      send(serializeResponse({ id: cmd.id, type: 'error', error: 'Screenshot not yet implemented' }));
+    case 'screenshot': {
+      const screenshotDeps = deps?.screenshotDeps
+        ? deps.screenshotDeps(cmd.outputDir)
+        : getScreenshotDeps(cmd.outputDir);
+      if (!context && !deps?.screenshotDeps) {
+        send(serializeResponse({ id: cmd.id, type: 'error', error: 'Browser not initialized' }));
+        return;
+      }
+      await takeScreenshots(cmd, send, screenshotDeps);
       break;
+    }
   }
 }
 
 if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
   log('Sidecar starting...');
 
-  // In production, we'd initialize Playwright here:
-  // const browser = await chromium.launch();
-  // const context = await browser.newContext();
-  // const deps = { crawlDeps: createBrowserDeps(context) };
+  browser = await chromium.launch({ headless: true });
+  context = await browser.newContext();
+  log('Browser initialized.');
 
   const rl = createInterface({ input: process.stdin, terminal: false });
 
@@ -81,8 +108,11 @@ if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
     }
   });
 
-  rl.on('close', () => {
-    log('stdin closed, exiting.');
+  rl.on('close', async () => {
+    log('stdin closed, cleaning up...');
+    if (context) await context.close();
+    if (browser) await browser.close();
+    log('Browser closed, exiting.');
     process.exit(0);
   });
 }
