@@ -39,6 +39,10 @@ pub enum SidecarCommand {
         login_username: Option<String>,
         #[serde(rename = "loginPassword", skip_serializing_if = "Option::is_none")]
         login_password: Option<String>,
+        #[serde(rename = "requestDelayMs")]
+        request_delay_ms: u32,
+        #[serde(rename = "maxRetries")]
+        max_retries: u32,
     },
     Screenshot {
         id: String,
@@ -50,7 +54,14 @@ pub enum SidecarCommand {
         chunk_height: Option<u32>,
         #[serde(rename = "screenshotDelay")]
         screenshot_delay: f64,
+        viewports: Vec<u32>,
+        #[serde(rename = "exportPdf")]
+        export_pdf: bool,
         headless: bool,
+        #[serde(rename = "requestDelayMs")]
+        request_delay_ms: u32,
+        #[serde(rename = "maxRetries")]
+        max_retries: u32,
     },
     CancelCrawl {
         id: String,
@@ -89,12 +100,19 @@ pub enum SidecarResponse {
     ScreenshotProgress {
         id: String,
         url: String,
+        viewport: Option<u32>,
         status: String,
         file: Option<String>,
         error: Option<String>,
     },
     ScreenshotComplete {
         id: String,
+    },
+    ScreenshotPdf {
+        id: String,
+        status: String,
+        file: Option<String>,
+        error: Option<String>,
     },
     Error {
         id: String,

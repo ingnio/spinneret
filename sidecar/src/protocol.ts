@@ -28,6 +28,8 @@ export interface CrawlCommand {
   loginUrl?: string;
   loginUsername?: string;
   loginPassword?: string;
+  requestDelayMs?: number;
+  maxRetries?: number;
 }
 
 export interface ScreenshotCommand {
@@ -38,7 +40,11 @@ export interface ScreenshotCommand {
   cookies: CookieParam[];
   chunkHeight?: number | null;
   screenshotDelay?: number;
+  viewports?: number[];
+  exportPdf?: boolean;
   headless?: boolean;
+  requestDelayMs?: number;
+  maxRetries?: number;
 }
 
 export interface CancelCrawlCommand {
@@ -86,6 +92,7 @@ export interface ScreenshotProgressResponse {
   id: string;
   type: 'screenshot-progress';
   url: string;
+  viewport?: number;
   status: 'done' | 'failed';
   file?: string;
   error?: string;
@@ -94,6 +101,14 @@ export interface ScreenshotProgressResponse {
 export interface ScreenshotCompleteResponse {
   id: string;
   type: 'screenshot-complete';
+}
+
+export interface ScreenshotPdfResponse {
+  id: string;
+  type: 'screenshot-pdf';
+  status: 'generating' | 'done' | 'failed';
+  file?: string;
+  error?: string;
 }
 
 export interface ErrorResponse {
@@ -109,6 +124,7 @@ export type Response =
   | CrawlCompleteResponse
   | ScreenshotProgressResponse
   | ScreenshotCompleteResponse
+  | ScreenshotPdfResponse
   | ErrorResponse;
 
 // --- Parsing & Serialization ---

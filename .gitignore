@@ -23,6 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 
+# Claude / agents
+.agents/
+.claude/
+docs/
+
 # Sidecar
 sidecar/node_modules/
 sidecar/dist/

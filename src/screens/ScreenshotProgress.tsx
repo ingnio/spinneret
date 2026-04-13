@@ -1,5 +1,12 @@
+import { StopCircle, RefreshCw, RotateCcw, FolderOpen } from 'lucide-react';
 import { useAppState, useAppDispatch } from '../context/AppContext';
-import { cancelScreenshots } from '../lib/tauri';
+import { cancelScreenshots, startScreenshots } from '../lib/tauri';
+
+function parseKey(key: string): { url: string; viewport?: number } {
+  const sep = key.indexOf('::');
+  if (sep === -1) return { url: key };
+  return { url: key.slice(0, sep), viewport: Number(key.slice(sep + 2)) };
+}
 
 function urlToPath(url: string): string {
   try {
@@ -25,6 +32,22 @@ export function ScreenshotProgress() {
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   const isRunning = state.screenshotStatus === 'running';
+  const hasFailed = entries.some(([, v]) => v.status === 'failed');
+
+  const handleRetry = async () => {
+    const failedUrls = [...new Set(
+      entries
+        .filter(([, v]) => v.status === 'failed')
+        .map(([key]) => parseKey(key).url),
+    )];
+    if (failedUrls.length === 0) return;
+    dispatch({ type: 'RETRY_FAILED' });
+    try {
+      await startScreenshots(failedUrls, state.outputDir, state.settings.cookies, state.settings.chunkHeight, state.settings.screenshotDelay, state.settings.viewports, state.settings.exportPdf, state.settings.headless, state.settings.requestDelayMs, state.settings.maxRetries);
+    } catch (err) {
+      dispatch({ type: 'SIDECAR_ERROR', error: String(err) });
+    }
+  };
 
   const handleStop = async () => {
     try {
@@ -46,7 +69,17 @@ export function ScreenshotProgress() {
 
   return (
     <div className="screen screenshot-screen">
-      <h2>Screenshots</h2>
+      <div className="sitemap-header">
+        <h2>Screenshots</h2>
+        <div className="sitemap-controls">
+          {isRunning && (
+            <button onClick={handleStop} type="button" className="stop-btn"><StopCircle size={14} /> Stop Screenshots</button>
+          )}
+          {!isRunning && hasFailed && (
+            <button onClick={handleRetry} type="button" className="primary-btn"><RefreshCw size={14} /> Retry Failed</button>
+          )}
+        </div>
+      </div>
 
       <div className="progress-bar-container">
         <div className="progress-bar" style={{ width: `${percent}%` }} />
@@ -54,9 +87,14 @@ export function ScreenshotProgress() {
       </div>
 
       <div className="screenshot-list">
-        {entries.map(([url, progress]) => (
-          <div key={url} className={`screenshot-item status-${progress.status}`}>
-            <span className="screenshot-path">{urlToPath(url)}</span>
+        {entries.map(([key, progress]) => {
+          const { url, viewport } = parseKey(key);
+          return (
+          <div key={key} className={`screenshot-item status-${progress.status}`}>
+            <span className="screenshot-path">
+              {urlToPath(url)}
+              {viewport && <span className="viewport-label">{viewport}px</span>}
+            </span>
             <span className={`badge badge-${progress.status}`}>{progress.status}</span>
             {progress.status === 'done' && progress.file && (
               <span className="screenshot-file">{formatChunkFiles(progress.file)}</span>
@@ -65,26 +103,32 @@ export function ScreenshotProgress() {
               <span className="screenshot-error">{progress.error}</span>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className="footer-actions" style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)' }}>
-        {isRunning && (
-          <button onClick={handleStop} type="button" className="stop-btn">
-            Stop Screenshots
-          </button>
-        )}
-        {!isRunning && (
-          <>
+      {state.pdfStatus === 'generating' && (
+        <div className="pdf-status">Generating PDF...</div>
+      )}
+      {state.pdfStatus === 'done' && state.pdfFile && (
+        <div className="pdf-status pdf-done">PDF saved: {state.pdfFile}</div>
+      )}
+      {state.pdfStatus === 'failed' && state.pdfError && (
+        <div className="pdf-status pdf-failed">PDF failed: {state.pdfError}</div>
+      )}
+
+      {!isRunning && (
+        <div className="sitemap-footer">
+          <div className="footer-actions">
             <button onClick={() => dispatch({ type: 'RESET' })} type="button" className="secondary-btn">
-              New Crawl
+              <RotateCcw size={14} /> New Crawl
             </button>
             <button onClick={handleOpenFolder} type="button" className="primary-btn">
-              Open Output Folder
+              <FolderOpen size={14} /> Open Output Folder
             </button>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

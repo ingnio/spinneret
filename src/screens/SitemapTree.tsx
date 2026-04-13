@@ -1,3 +1,4 @@
+import { CheckSquare, Square, StopCircle, Camera, RotateCcw, FolderOpen } from 'lucide-react';
 import { useAppState, useAppDispatch } from '../context/AppContext';
 import { TreeNode } from '../components/TreeNode';
 import { cancelCrawl, startScreenshots, selectOutputDir } from '../lib/tauri';
@@ -32,7 +33,7 @@ export function SitemapTree() {
 
     dispatch({ type: 'START_SCREENSHOTS' });
     try {
-      await startScreenshots(selectedUrls, state.outputDir, state.settings.cookies, state.settings.chunkHeight, state.settings.screenshotDelay, state.settings.headless);
+      await startScreenshots(selectedUrls, state.outputDir, state.settings.cookies, state.settings.chunkHeight, state.settings.screenshotDelay, state.settings.viewports, state.settings.exportPdf, state.settings.headless, state.settings.requestDelayMs, state.settings.maxRetries);
     } catch (err) {
       dispatch({ type: 'SIDECAR_ERROR', error: String(err) });
     }
@@ -56,10 +57,10 @@ export function SitemapTree() {
           {isCrawling && <span className="crawling-indicator">crawling</span>}
         </h2>
         <div className="sitemap-controls">
-          <button onClick={() => dispatch({ type: 'SELECT_ALL' })} type="button">Select All</button>
-          <button onClick={() => dispatch({ type: 'DESELECT_ALL' })} type="button">Deselect All</button>
+          <button onClick={() => dispatch({ type: 'SELECT_ALL' })} type="button"><CheckSquare size={14} /> Select All</button>
+          <button onClick={() => dispatch({ type: 'DESELECT_ALL' })} type="button"><Square size={14} /> Deselect All</button>
           {isCrawling && (
-            <button onClick={handleCancel} type="button" className="stop-btn">Stop Crawl</button>
+            <button onClick={handleCancel} type="button" className="stop-btn"><StopCircle size={14} /> Stop Crawl</button>
           )}
         </div>
       </div>
@@ -87,7 +88,7 @@ export function SitemapTree() {
         <div className="sitemap-footer">
           <div className="output-dir">
             <span>Output: {state.outputDir || '(default)'}</span>
-            <button onClick={handleSelectDir} type="button">Change</button>
+            <button onClick={handleSelectDir} type="button"><FolderOpen size={14} /> Change</button>
           </div>
           <div className="footer-actions">
             <button
@@ -95,7 +96,7 @@ export function SitemapTree() {
               type="button"
               className="secondary-btn"
             >
-              New Crawl
+              <RotateCcw size={14} /> New Crawl
             </button>
             <button
               onClick={handleStartScreenshots}
@@ -103,7 +104,7 @@ export function SitemapTree() {
               className="primary-btn"
               disabled={state.selection.size === 0}
             >
-              Start Screenshots ({state.selection.size} pages)
+              <Camera size={14} /> Start Screenshots ({state.selection.size} pages)
             </button>
           </div>
         </div>

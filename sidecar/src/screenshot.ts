@@ -1,7 +1,10 @@
 import { posix } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
+import { PDFDocument } from 'pdf-lib';
 import { serializeResponse, type ScreenshotCommand } from './protocol.js';
 import { urlToFilenameDeduped } from './filename.js';
+import { gotoWithRetry, type GotoLikePage } from './retry.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -15,9 +18,11 @@ export interface ScreenshotDeps {
   existingFiles: Set<string>;
   getImageSize?: (buffer: Buffer) => Promise<{ width: number; height: number }>;
   cropImage?: (buffer: Buffer, region: { left: number; top: number; width: number; height: number }) => Promise<Buffer>;
+  readFile?: (path: string) => Promise<Buffer>;
 }
 
-const VIEWPORT = { width: 1280, height: 800 };
+const DEFAULT_VIEWPORT_WIDTH = 1280;
+const VIEWPORT_HEIGHT = 800;
 const PAGE_TIMEOUT = 30_000;
 
 async function defaultGetImageSize(buffer: Buffer): Promise<{ width: number; height: number }> {
@@ -38,97 +43,141 @@ export async function takeScreenshots(
   deps: ScreenshotDeps,
   signal?: AbortSignal,
 ): Promise<void> {
-  // Ensure output directory exists
-  await deps.ensureDir(cmd.outputDir);
-
-  // Track used filenames (include any pre-existing files in output dir)
-  const usedNames = new Set<string>(deps.existingFiles);
+  const viewports = cmd.viewports && cmd.viewports.length > 0
+    ? cmd.viewports
+    : [DEFAULT_VIEWPORT_WIDTH];
+  const multiViewport = viewports.length > 1;
   const chunkHeight = cmd.chunkHeight && cmd.chunkHeight > 0 ? cmd.chunkHeight : null;
+  const requestDelayMs = Math.max(0, cmd.requestDelayMs ?? 0);
+  const maxRetries = Math.max(0, cmd.maxRetries ?? 0);
+  const allSavedFiles: string[] = [];
 
-  for (const url of cmd.urls) {
+  // Outer loop: viewports — minimizes viewport switching
+  for (const vpWidth of viewports) {
     if (signal?.aborted) break;
-    const page = await deps.newPage();
-    try {
-      await page.setViewportSize(VIEWPORT);
 
-      await page.goto(url, {
-        waitUntil: 'domcontentloaded',
-        timeout: PAGE_TIMEOUT,
-      });
+    // When multiple viewports, use subdirectories per width
+    const vpOutputDir = multiViewport
+      ? posix.join(cmd.outputDir, String(vpWidth))
+      : cmd.outputDir;
 
-      // Wait for content to render (configurable delay in seconds)
-      const delayMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
-      if (delayMs > 0) {
-        await new Promise((r) => setTimeout(r, delayMs));
-      }
+    await deps.ensureDir(vpOutputDir);
+    const usedNames = new Set<string>(deps.existingFiles);
 
-      // Take one full-page screenshot
-      const fullBuffer = await page.screenshot({ fullPage: true });
-      const crop = deps.cropImage ?? defaultCropImage;
-      const getSize = deps.getImageSize ?? defaultGetImageSize;
+    for (const url of cmd.urls) {
+      if (signal?.aborted) break;
+      const page = await deps.newPage();
+      try {
+        await page.setViewportSize({ width: vpWidth, height: VIEWPORT_HEIGHT });
 
-      if (chunkHeight) {
-        const { width: imgWidth, height: imgHeight } = await getSize(fullBuffer);
-        const chunks = Math.ceil(imgHeight / chunkHeight);
-
-        if (chunks <= 1) {
-          const filename = urlToFilenameDeduped(url, usedNames);
-          const outputPath = posix.join(cmd.outputDir, filename);
-          await deps.writeFile(outputPath, fullBuffer);
-
-          emit(serializeResponse({
-            id: cmd.id,
-            type: 'screenshot-progress',
-            url,
-            status: 'done',
-            file: filename,
-          }));
-        } else {
-          const baseFilename = urlToFilenameDeduped(url, usedNames);
-          const baseName = baseFilename.replace(/\.png$/, '');
-          const files: string[] = [];
-          for (let i = 0; i < chunks; i++) {
-            const top = i * chunkHeight;
-            const height = Math.min(chunkHeight, imgHeight - top);
-            const chunkFilename = `${baseName}-chunk-${i + 1}.png`;
-            usedNames.add(chunkFilename);
-            const outputPath = posix.join(cmd.outputDir, chunkFilename);
-            const chunkBuffer = await crop(fullBuffer, { left: 0, top, width: imgWidth, height });
-            await deps.writeFile(outputPath, chunkBuffer);
-            files.push(chunkFilename);
-          }
-
-          emit(serializeResponse({
-            id: cmd.id,
-            type: 'screenshot-progress',
-            url,
-            status: 'done',
-            file: files.join(', '),
-          }));
+        const gotoResult = await gotoWithRetry(
+          page as unknown as GotoLikePage,
+          url,
+          { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT },
+          { delayMs: requestDelayMs, maxRetries, signal },
+        );
+        if (!gotoResult.ok) {
+          throw new Error(gotoResult.error ?? 'Navigation failed');
         }
-      } else {
-        const filename = urlToFilenameDeduped(url, usedNames);
-        const outputPath = posix.join(cmd.outputDir, filename);
-        await deps.writeFile(outputPath, fullBuffer);
 
-        emit(serializeResponse({
+        const delayMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
+        if (delayMs > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+
+        const fullBuffer = await page.screenshot({ fullPage: true });
+        const crop = deps.cropImage ?? defaultCropImage;
+        const getSize = deps.getImageSize ?? defaultGetImageSize;
+
+        const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {
           id: cmd.id,
           type: 'screenshot-progress',
           url,
-          status: 'done',
-          file: filename,
+        };
+        if (multiViewport) progressBase.viewport = vpWidth;
+
+        if (chunkHeight) {
+          const { width: imgWidth, height: imgHeight } = await getSize(fullBuffer);
+          const chunks = Math.ceil(imgHeight / chunkHeight);
+
+          if (chunks <= 1) {
+            const filename = urlToFilenameDeduped(url, usedNames);
+            const outputPath = posix.join(vpOutputDir, filename);
+            await deps.writeFile(outputPath, fullBuffer);
+            allSavedFiles.push(outputPath);
+
+            emit(serializeResponse({ ...progressBase, status: 'done', file: filename }));
+          } else {
+            const baseFilename = urlToFilenameDeduped(url, usedNames);
+            const baseName = baseFilename.replace(/\.png$/, '');
+            const files: string[] = [];
+            for (let i = 0; i < chunks; i++) {
+              const top = i * chunkHeight;
+              const height = Math.min(chunkHeight, imgHeight - top);
+              const chunkFilename = `${baseName}-chunk-${i + 1}.png`;
+              usedNames.add(chunkFilename);
+              const outputPath = posix.join(vpOutputDir, chunkFilename);
+              const chunkBuffer = await crop(fullBuffer, { left: 0, top, width: imgWidth, height });
+              await deps.writeFile(outputPath, chunkBuffer);
+              allSavedFiles.push(outputPath);
+              files.push(chunkFilename);
+            }
+
+            emit(serializeResponse({ ...progressBase, status: 'done', file: files.join(', ') }));
+          }
+        } else {
+          const filename = urlToFilenameDeduped(url, usedNames);
+          const outputPath = posix.join(vpOutputDir, filename);
+          await deps.writeFile(outputPath, fullBuffer);
+          allSavedFiles.push(outputPath);
+
+          emit(serializeResponse({ ...progressBase, status: 'done', file: filename }));
+        }
+      } catch (err) {
+        const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {
+          id: cmd.id,
+          type: 'screenshot-progress',
+          url,
+        };
+        if (multiViewport) progressBase.viewport = vpWidth;
+        emit(serializeResponse({
+          ...progressBase,
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err),
         }));
+      } finally {
+        await page.close();
       }
+    }
+  }
+
+  // PDF export
+  if (cmd.exportPdf && allSavedFiles.length > 0) {
+    emit(serializeResponse({ id: cmd.id, type: 'screenshot-pdf', status: 'generating' }));
+    try {
+      const read = deps.readFile ?? ((p: string) => readFile(p));
+      const pdfDoc = await PDFDocument.create();
+
+      for (const filePath of allSavedFiles) {
+        const imgBytes = await read(filePath);
+        const img = await pdfDoc.embedPng(imgBytes);
+        const page = pdfDoc.addPage([img.width, img.height]);
+        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+      }
+
+      const pdfBytes = await pdfDoc.save();
+      const pdfFilename = 'screenshots.pdf';
+      const pdfPath = posix.join(cmd.outputDir, pdfFilename);
+      await deps.writeFile(pdfPath, Buffer.from(pdfBytes));
+
+      emit(serializeResponse({ id: cmd.id, type: 'screenshot-pdf', status: 'done', file: pdfFilename }));
     } catch (err) {
       emit(serializeResponse({
         id: cmd.id,
-        type: 'screenshot-progress',
-        url,
+        type: 'screenshot-pdf',
         status: 'failed',
         error: err instanceof Error ? err.message : String(err),
       }));
-    } finally {
-      await page.close();
     }
   }
 

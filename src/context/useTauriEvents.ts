@@ -48,6 +48,7 @@ export function useTauriEvents() {
           dispatch({
             type: 'SCREENSHOT_PROGRESS',
             url: msg.url as string,
+            viewport: msg.viewport as number | undefined,
             status: msg.status as 'done' | 'failed',
             file: msg.file as string | undefined,
             error: msg.error as string | undefined,
@@ -56,6 +57,15 @@ export function useTauriEvents() {
 
         case 'screenshot-complete':
           dispatch({ type: 'SCREENSHOT_COMPLETE' });
+          break;
+
+        case 'screenshot-pdf':
+          dispatch({
+            type: 'SCREENSHOT_PDF',
+            status: msg.status as 'generating' | 'done' | 'failed',
+            file: msg.file as string | undefined,
+            error: msg.error as string | undefined,
+          });
           break;
 
         case 'error':

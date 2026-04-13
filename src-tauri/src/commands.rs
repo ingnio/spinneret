@@ -7,6 +7,9 @@ use crate::sidecar::SidecarProcess;
 pub struct AppState {
     pub sidecar: Mutex<Option<SidecarProcess>>,
     pub request_counter: Mutex<u64>,
+    /// Stores the reason the sidecar failed to start, so commands can surface
+    /// the real error instead of a generic "Sidecar not running" message.
+    pub startup_error: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -14,7 +17,19 @@ impl AppState {
         Self {
             sidecar: Mutex::new(None),
             request_counter: Mutex::new(0),
+            startup_error: Mutex::new(None),
         }
+    }
+
+    pub fn sidecar_or_err(&self) -> Result<std::sync::MutexGuard<'_, Option<SidecarProcess>>, String> {
+        let guard = self.sidecar.lock().map_err(|e| e.to_string())?;
+        if guard.is_none() {
+            let reason = self.startup_error.lock().ok()
+                .and_then(|e| e.clone())
+                .unwrap_or_else(|| "unknown reason".to_string());
+            return Err(format!("Sidecar not running: {reason}"));
+        }
+        Ok(guard)
     }
 
     fn next_id(&self) -> String {
@@ -36,8 +51,10 @@ pub async fn start_crawl(
     login_url: Option<String>,
     login_username: Option<String>,
     login_password: Option<String>,
+    request_delay_ms: u32,
+    max_retries: u32,
 ) -> Result<String, String> {
-    eprintln!("[tauri] start_crawl called: url={url}, max_depth={max_depth:?}, max_pages={max_pages}, concurrency={concurrency}, headless={headless}");
+    eprintln!("[tauri] start_crawl called: url={url}, max_depth={max_depth:?}, max_pages={max_pages}, concurrency={concurrency}, headless={headless}, request_delay_ms={request_delay_ms}, max_retries={max_retries}");
     let id = state.next_id();
     let cmd = SidecarCommand::Crawl {
         id: id.clone(),
@@ -50,16 +67,12 @@ pub async fn start_crawl(
         login_url,
         login_username,
         login_password,
+        request_delay_ms,
+        max_retries,
     };
 
-    let sidecar = state.sidecar.lock().map_err(|e| {
-        eprintln!("[tauri] start_crawl lock error: {e}");
-        e.to_string()
-    })?;
-    let sidecar = sidecar.as_ref().ok_or_else(|| {
-        eprintln!("[tauri] start_crawl: sidecar not running");
-        "Sidecar not running".to_string()
-    })?;
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
     sidecar.send(&cmd).map_err(|e| {
         eprintln!("[tauri] start_crawl send error: {e}");
         e
@@ -76,7 +89,11 @@ pub async fn start_screenshots(
     cookies: Vec<CookieParam>,
     chunk_height: Option<u32>,
     screenshot_delay: f64,
+    viewports: Vec<u32>,
+    export_pdf: bool,
     headless: bool,
+    request_delay_ms: u32,
+    max_retries: u32,
 ) -> Result<String, String> {
     let id = state.next_id();
     let cmd = SidecarCommand::Screenshot {
@@ -86,11 +103,15 @@ pub async fn start_screenshots(
         cookies,
         chunk_height,
         screenshot_delay,
+        viewports,
+        export_pdf,
         headless,
+        request_delay_ms,
+        max_retries,
     };
 
-    let sidecar = state.sidecar.lock().map_err(|e| e.to_string())?;
-    let sidecar = sidecar.as_ref().ok_or("Sidecar not running")?;
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
     sidecar.send(&cmd)?;
     Ok(id)
 }
@@ -100,8 +121,8 @@ pub async fn cancel_crawl(state: State<'_, AppState>) -> Result<(), String> {
     let id = state.next_id();
     let cmd = SidecarCommand::CancelCrawl { id };
 
-    let sidecar = state.sidecar.lock().map_err(|e| e.to_string())?;
-    let sidecar = sidecar.as_ref().ok_or("Sidecar not running")?;
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
     sidecar.send(&cmd)?;
     Ok(())
 }
@@ -111,8 +132,8 @@ pub async fn cancel_screenshots(state: State<'_, AppState>) -> Result<(), String
     let id = state.next_id();
     let cmd = SidecarCommand::CancelScreenshots { id };
 
-    let sidecar = state.sidecar.lock().map_err(|e| e.to_string())?;
-    let sidecar = sidecar.as_ref().ok_or("Sidecar not running")?;
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
     sidecar.send(&cmd)?;
     Ok(())
 }

@@ -11,6 +11,8 @@ export async function startCrawl(
   loginUrl: string | null,
   loginUsername: string | null,
   loginPassword: string | null,
+  requestDelayMs: number,
+  maxRetries: number,
 ): Promise<string> {
   return invoke('start_crawl', {
     url,
@@ -22,6 +24,8 @@ export async function startCrawl(
     loginUrl: loginUrl || null,
     loginUsername: loginUsername || null,
     loginPassword: loginPassword || null,
+    requestDelayMs,
+    maxRetries,
   });
 }
 
@@ -31,9 +35,13 @@ export async function startScreenshots(
   cookies: CookieEntry[],
   chunkHeight: number | null,
   screenshotDelay: number,
+  viewports: number[],
+  exportPdf: boolean,
   headless: boolean,
+  requestDelayMs: number,
+  maxRetries: number,
 ): Promise<string> {
-  return invoke('start_screenshots', { urls, outputDir, cookies, chunkHeight, screenshotDelay, headless });
+  return invoke('start_screenshots', { urls, outputDir, cookies, chunkHeight, screenshotDelay, viewports, exportPdf, headless, requestDelayMs, maxRetries });
 }
 
 export async function cancelCrawl(): Promise<void> {

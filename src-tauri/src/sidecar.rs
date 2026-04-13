@@ -12,12 +12,22 @@ pub struct SidecarProcess {
 
 impl SidecarProcess {
     pub fn spawn(binary: &str, args: &[String]) -> Result<Self, String> {
-        let mut child = Command::new(binary)
-            .args(args)
+        let mut cmd = Command::new(binary);
+        cmd.args(args)
             .env("SPINNERET_SIDECAR_MAIN", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        // Prevent a visible console window from appearing on Windows
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("Failed to spawn sidecar: {e}"))?;
 
@@ -88,10 +98,6 @@ impl SidecarProcess {
                 }
             }
         });
-    }
-
-    pub fn is_alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
     }
 
     pub fn kill(&mut self) {

@@ -9,6 +9,33 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 
+/// Write a startup log file to %LOCALAPPDATA%/Spinneret/spinneret-startup.log
+/// (writable even when the app is installed under Program Files).
+fn log_to_file(msg: &str) {
+    use std::io::Write;
+    let base = std::env::var("LOCALAPPDATA")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_else(|_| ".".to_string());
+    let dir = std::path::PathBuf::from(base).join("Spinneret");
+    let _ = std::fs::create_dir_all(&dir);
+    let log_path = dir.join("spinneret-startup.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "[{ts}] {msg}");
+    }
+}
+
+/// Strip the Windows extended-length path prefix (`\\?\`) that Tauri's
+/// resource_dir() returns.  Node.js cannot resolve modules through this prefix
+/// and crashes with EISDIR when it tries to lstat `C:` instead of the full path.
+fn strip_unc_prefix(p: &std::path::Path) -> String {
+    let s = p.to_string_lossy();
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
 fn spawn_sidecar(
     app: &tauri::App,
 ) -> Result<(SidecarProcess, Arc<Mutex<Box<dyn Fn(SidecarResponse) + Send>>>), String> {
@@ -43,10 +70,13 @@ fn spawn_sidecar(
         let sidecar_dir = resource_dir.join("sidecar");
         let node_exe = sidecar_dir.join("node.exe");
         let launcher = sidecar_dir.join("launcher.mjs");
-        (
-            node_exe.to_string_lossy().to_string(),
-            vec![launcher.to_string_lossy().to_string()],
-        )
+
+        let node_str = strip_unc_prefix(&node_exe);
+        let launcher_str = strip_unc_prefix(&launcher);
+        log_to_file(&format!("spawn_sidecar: node={node_str} exists={}", node_exe.exists()));
+        log_to_file(&format!("spawn_sidecar: launcher={launcher_str} exists={}", launcher.exists()));
+
+        (node_str, vec![launcher_str])
     };
 
     let mut sidecar = SidecarProcess::spawn(&cmd, &args)?;
@@ -68,14 +98,15 @@ fn spawn_sidecar(
 
     sidecar.start_reader(callback.clone());
 
-    // Health check: ping/pong within 5 seconds
+    // Health check: ping/pong within 30 seconds (browser init can be slow on
+    // first launch or on machines with slow disks)
     let ping = SidecarCommand::Ping {
         id: "health-1".to_string(),
     };
     sidecar.send(&ping)?;
 
-    rx.recv_timeout(Duration::from_secs(5))
-        .map_err(|_| "Sidecar health check failed: no pong within 5 seconds".to_string())?;
+    rx.recv_timeout(Duration::from_secs(30))
+        .map_err(|_| "Sidecar health check failed: no pong within 30 seconds".to_string())?;
 
     Ok((sidecar, callback))
 }
@@ -96,6 +127,13 @@ pub fn run() {
         ])
         .setup(|app| {
             let app_handle = app.handle().clone();
+            log_to_file("=== Spinneret starting ===");
+
+            // Log resource directory for debugging path issues
+            match app.path().resource_dir() {
+                Ok(d) => log_to_file(&format!("Resource dir: {}", d.display())),
+                Err(e) => log_to_file(&format!("Resource dir error: {e}")),
+            }
 
             match spawn_sidecar(app) {
                 Ok((sidecar, callback)) => {
@@ -107,12 +145,16 @@ pub fn run() {
 
                     let state = app.state::<AppState>();
                     *state.sidecar.lock().unwrap() = Some(sidecar);
+                    log_to_file("Sidecar spawned and healthy");
                     println!("[tauri] Sidecar spawned and healthy.");
                 }
                 Err(e) => {
-                    eprintln!("[tauri] Sidecar startup failed: {e}");
-                    let handle = app_handle.clone();
-                    let _ = handle.emit("sidecar-error", e);
+                    let msg = format!("Sidecar startup failed: {e}");
+                    eprintln!("[tauri] {msg}");
+                    log_to_file(&msg);
+                    let state = app.state::<AppState>();
+                    *state.startup_error.lock().unwrap() = Some(msg.clone());
+                    let _ = app_handle.emit("sidecar-error", msg);
                 }
             }
 

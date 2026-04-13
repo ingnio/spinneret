@@ -20,11 +20,15 @@ let browser: Browser | null = null;
 let context: BrowserContext | null = null;
 let currentHeadless: boolean = true;
 
-const BROWSER_CONTEXT_OPTIONS = {
-  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  viewport: { width: 1280, height: 800 },
-  locale: 'en-US',
-};
+// Derive a UA string that matches the bundled Chromium version exactly.
+// Playwright's default UA contains "HeadlessChrome" when running headless,
+// which is an obvious bot signal — we replace it with the regular "Chrome"
+// token while keeping the real version number, so UA and Sec-CH-UA Client
+// Hints stay in sync with the actual binary.
+function buildUserAgent(b: Browser): string {
+  const version = b.version(); // e.g. "131.0.6778.85"
+  return `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`;
+}
 
 async function ensureBrowser(headless: boolean): Promise<void> {
   if (browser && headless === currentHeadless) return;
@@ -37,9 +41,14 @@ async function ensureBrowser(headless: boolean): Promise<void> {
   }
 
   browser = await chromium.launch({ headless });
-  context = await browser.newContext(BROWSER_CONTEXT_OPTIONS);
+  const userAgent = buildUserAgent(browser);
+  context = await browser.newContext({
+    userAgent,
+    viewport: { width: 1280, height: 800 },
+    locale: 'en-US',
+  });
   currentHeadless = headless;
-  log(`Browser initialized (headless=${headless}).`);
+  log(`Browser initialized (headless=${headless}, ua=${userAgent}).`);
 }
 
 async function performLogin(loginUrl: string, username: string, password: string): Promise<void> {
@@ -85,14 +94,21 @@ async function performLogin(loginUrl: string, username: string, password: string
       'button[type="submit"], input[type="submit"], button:has-text("Log in"), button:has-text("Sign in"), button:has-text("Login"), button:has-text("Submit")',
     );
 
+    const currentUrl = page.url();
+
     if (submitButton) {
       await submitButton.click();
     } else {
       await passwordField.press('Enter');
     }
 
-    // Wait for navigation after login
-    await page.waitForLoadState('domcontentloaded', { timeout: 15_000 });
+    // Wait for navigation away from login page
+    try {
+      await page.waitForURL((url) => url.href !== currentUrl, { timeout: 15_000 });
+    } catch {
+      // Some logins stay on same URL (SPA) — just wait for load below
+    }
+    await page.waitForLoadState('load', { timeout: 15_000 });
     log(`Login completed. Current URL: ${page.url()}`);
   } finally {
     await page.close();

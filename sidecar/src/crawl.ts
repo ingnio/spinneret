@@ -1,5 +1,6 @@
 import { canonicalizeUrl, isSameOrigin, shouldSkipUrl } from './url.js';
 import { serializeResponse, type CrawlCommand } from './protocol.js';
+import { gotoWithRetry } from './retry.js';
 
 export interface CrawlDeps {
   newPage: () => Promise<{
@@ -38,6 +39,15 @@ export async function crawl(
   }));
   totalDiscovered++;
 
+  const requestDelayMs = Math.max(0, cmd.requestDelayMs ?? 0);
+  const maxRetries = Math.max(0, cmd.maxRetries ?? 0);
+  // When throttling is enabled, cap concurrency to reduce burst pressure on
+  // rate-limited servers — otherwise the delay only spaces *batches* apart,
+  // not individual requests within a batch.
+  const effectiveConcurrency = requestDelayMs > 0
+    ? Math.min(cmd.concurrency, 2)
+    : cmd.concurrency;
+
   let queueIndex = 0;
 
   while (queueIndex < queue.length) {
@@ -48,7 +58,7 @@ export async function crawl(
     }
 
     // Process a batch of concurrent pages
-    const batchSize = Math.min(cmd.concurrency, queue.length - queueIndex);
+    const batchSize = Math.min(effectiveConcurrency, queue.length - queueIndex);
     const batch = queue.slice(queueIndex, queueIndex + batchSize);
     queueIndex += batchSize;
 
@@ -58,17 +68,19 @@ export async function crawl(
 
         const page = await deps.newPage();
         try {
-          const response = await page.goto(entry.url, {
-            waitUntil: 'domcontentloaded',
-            timeout: 15_000,
-          });
+          const result = await gotoWithRetry(
+            page,
+            entry.url,
+            { waitUntil: 'domcontentloaded', timeout: 15_000 },
+            { delayMs: requestDelayMs, maxRetries, signal },
+          );
 
-          if (!response || response.status() >= 400) {
+          if (!result.ok) {
             emit(serializeResponse({
               id: cmd.id,
               type: 'page-unreachable',
               url: entry.url,
-              reason: response ? `HTTP ${response.status()}` : 'No response',
+              reason: result.error ?? 'Unknown error',
             }));
             return [];
           }

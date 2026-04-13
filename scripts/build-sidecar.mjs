@@ -14,7 +14,7 @@
  */
 
 import { execSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,10 +25,13 @@ const OUT_DIR = join(ROOT, 'src-tauri', 'resources', 'sidecar');
 
 console.log('=== Building Spinneret Sidecar ===\n');
 
-// 1. Clean output directory
+// 1. Clean output directory (remove contents, not the dir itself — Windows
+//    sometimes holds a handle on the parent after failed npm installs)
 if (existsSync(OUT_DIR)) {
   console.log('Cleaning previous build...');
-  rmSync(OUT_DIR, { recursive: true });
+  for (const entry of readdirSync(OUT_DIR)) {
+    rmSync(join(OUT_DIR, entry), { recursive: true, force: true });
+  }
 }
 mkdirSync(OUT_DIR, { recursive: true });
 
@@ -56,58 +59,67 @@ console.log('Copying Node.js runtime...');
 const nodeExe = process.execPath;
 cpSync(nodeExe, join(OUT_DIR, 'node.exe'));
 
-// 4. Install production dependencies into the output directory
-console.log('Installing native dependencies (playwright, sharp)...');
-const pkgJson = {
-  name: 'spinneret-sidecar-runtime',
-  private: true,
-  dependencies: {
-    playwright: '^1.50.0',
-    sharp: '^0.33.0',
-  },
-};
-writeFileSync(join(OUT_DIR, 'package.json'), JSON.stringify(pkgJson, null, 2));
-execSync('npm install --omit=dev', { cwd: OUT_DIR, stdio: 'inherit' });
+// 4. Copy runtime dependencies from the sidecar's own node_modules instead of
+//    running npm install (avoids network access, which can be blocked by
+//    antivirus/firewalls, and is faster).
+console.log('Copying runtime dependencies (playwright, sharp)...');
+const SIDECAR_NM = join(SIDECAR_DIR, 'node_modules');
+const OUT_NM = join(OUT_DIR, 'node_modules');
+mkdirSync(OUT_NM, { recursive: true });
 
-// 5. Create a launcher script that sets PLAYWRIGHT_BROWSERS_PATH
-// so Playwright downloads/finds browsers in a predictable location
+const depsToClone = ['playwright', 'playwright-core', 'sharp'];
+for (const dep of depsToClone) {
+  const src = join(SIDECAR_NM, dep);
+  if (existsSync(src)) {
+    console.log(`  ${dep}`);
+    cpSync(src, join(OUT_NM, dep), { recursive: true });
+  } else {
+    console.error(`  WARNING: ${dep} not found in sidecar/node_modules — run "npm install" in sidecar/ first`);
+  }
+}
+
+// Copy scoped packages (@img/sharp-*)
+const imgSrc = join(SIDECAR_NM, '@img');
+if (existsSync(imgSrc)) {
+  const imgOut = join(OUT_NM, '@img');
+  mkdirSync(imgOut, { recursive: true });
+  for (const entry of readdirSync(imgSrc)) {
+    console.log(`  @img/${entry}`);
+    cpSync(join(imgSrc, entry), join(imgOut, entry), { recursive: true });
+  }
+}
+
+// 5. Download Chromium into the output directory so it ships with the installer.
+//    No runtime download needed — works offline from first launch.
+const BROWSERS_DIR = join(OUT_DIR, 'browsers');
+mkdirSync(BROWSERS_DIR, { recursive: true });
+const playwrightCli = join(OUT_NM, 'playwright-core', 'cli.js');
+
+const hasChromium = existsSync(BROWSERS_DIR) &&
+  readdirSync(BROWSERS_DIR).some(d => d.startsWith('chromium'));
+
+if (hasChromium) {
+  console.log('Chromium already downloaded, skipping...');
+} else {
+  console.log('Downloading Chromium (this may take a minute)...');
+  execSync(`"${process.execPath}" "${playwrightCli}" install chromium`, {
+    env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: BROWSERS_DIR },
+    stdio: 'inherit',
+  });
+  console.log('Chromium downloaded.');
+}
+
+// 6. Create a launcher script that points PLAYWRIGHT_BROWSERS_PATH at the
+//    bundled browsers directory (next to the launcher itself).
 const launcherContent = `\
 import { join, dirname } from 'path';
-import { existsSync, readdirSync } from 'fs';
-import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-
-// Store Playwright browsers in a predictable local app data location
-const appData = process.env.LOCALAPPDATA || process.env.HOME;
-const browsersPath = join(appData, 'Spinneret', 'browsers');
-process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
-
-// Check if Chromium is installed, download if not
-const hasChromium = existsSync(browsersPath) &&
-  readdirSync(browsersPath).some(d => d.startsWith('chromium'));
-
-if (!hasChromium) {
-  console.error('[sidecar] Downloading Chromium browser (first run)...');
-  try {
-    const playwrightCli = join(__dirname, 'node_modules', 'playwright-core', 'cli.js');
-    execSync(\`"\${process.execPath}" "\${playwrightCli}" install chromium\`, {
-      env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersPath },
-      stdio: 'inherit',
-    });
-    console.error('[sidecar] Chromium downloaded successfully.');
-  } catch (err) {
-    console.error('[sidecar] Failed to download Chromium:', err.message);
-    process.exit(1);
-  }
-}
+process.env.PLAYWRIGHT_BROWSERS_PATH = join(__dirname, 'browsers');
 
 await import('./sidecar-bundle.mjs');
 `;
 writeFileSync(join(OUT_DIR, 'launcher.mjs'), launcherContent);
 
-console.log(`\n=== Sidecar built to: ${OUT_DIR} ===`);
-console.log('\nNote: Playwright browsers must be installed on first run.');
-console.log('The app should call: node.exe -e "require(\'playwright\').chromium.install()"');
-console.log('or handle browser download at startup.\n');
+console.log(`\n=== Sidecar built to: ${OUT_DIR} ===\n`);

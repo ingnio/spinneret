@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Settings as SettingsIcon, ChevronUp } from 'lucide-react';
 import type { Settings } from '../context/AppContext';
 import { CookieEditor } from './CookieEditor';
 
@@ -7,18 +8,29 @@ interface Props {
   onChange: (settings: Partial<Settings>) => void;
 }
 
+function InfoTip({ text, position = 'below' }: { text: string; position?: 'below' | 'above' }) {
+  return (
+    <span className={`info-tip ${position === 'above' ? 'info-tip-above' : ''}`} data-tip={text}>
+      &#9432;
+    </span>
+  );
+}
+
 export function SettingsPanel({ settings, onChange }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
     <div className="settings-panel">
       <button onClick={() => setOpen(!open)} type="button" className={`settings-toggle ${open ? 'open' : ''}`}>
-        {open ? 'Hide Settings' : 'Settings'}
+        {open ? <><ChevronUp size={14} /> Hide Settings</> : <><SettingsIcon size={14} /> Settings</>}
       </button>
       {open && (
         <div className="settings-content">
           <label>
-            Max Depth (blank = unlimited):
+            <span className="label-text">
+              Max Depth
+              <InfoTip text="How many links deep to follow from the starting page. Leave blank for unlimited depth." />
+            </span>
             <input
               type="number"
               min={1}
@@ -29,7 +41,10 @@ export function SettingsPanel({ settings, onChange }: Props) {
             />
           </label>
           <label>
-            Max Pages:
+            <span className="label-text">
+              Max Pages
+              <InfoTip text="Maximum number of pages to discover during the crawl. Crawl stops early once this limit is reached." />
+            </span>
             <input
               type="number"
               min={1}
@@ -38,7 +53,10 @@ export function SettingsPanel({ settings, onChange }: Props) {
             />
           </label>
           <label>
-            Concurrency:
+            <span className="label-text">
+              Concurrency
+              <InfoTip text="Number of pages to crawl simultaneously. Higher values are faster but use more resources. Keep low for rate-limited sites." />
+            </span>
             <input
               type="number"
               min={1}
@@ -48,7 +66,37 @@ export function SettingsPanel({ settings, onChange }: Props) {
             />
           </label>
           <label>
-            Split Height (blank = no split):
+            <span className="label-text">
+              Request Delay (ms)
+              <InfoTip text="Milliseconds to wait before each page request. Use this if a site returns 403/429 errors due to rate limiting. When > 0, concurrency is automatically capped at 2 to space requests out." />
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={60000}
+              step={100}
+              value={settings.requestDelayMs}
+              onChange={(e) => onChange({ requestDelayMs: Number(e.target.value) || 0 })}
+            />
+          </label>
+          <label>
+            <span className="label-text">
+              Max Retries
+              <InfoTip text="Number of times to retry a failed page request on transient errors (403, 429, 5xx, timeouts). Uses exponential backoff between attempts." />
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={settings.maxRetries}
+              onChange={(e) => onChange({ maxRetries: Number(e.target.value) || 0 })}
+            />
+          </label>
+          <label>
+            <span className="label-text">
+              Split Height
+              <InfoTip text="Split tall screenshots into chunks of this pixel height. Useful for very long pages. Leave blank to capture as a single image." />
+            </span>
             <input
               type="number"
               min={100}
@@ -61,7 +109,10 @@ export function SettingsPanel({ settings, onChange }: Props) {
             />
           </label>
           <label>
-            Screenshot Delay (seconds):
+            <span className="label-text">
+              Screenshot Delay
+              <InfoTip text="Seconds to wait after page load before taking the screenshot. Increase for pages with animations or lazy-loaded content." />
+            </span>
             <input
               type="number"
               min={0}
@@ -71,8 +122,49 @@ export function SettingsPanel({ settings, onChange }: Props) {
               onChange={(e) => onChange({ screenshotDelay: Number(e.target.value) || 0 })}
             />
           </label>
+          <div className="settings-section">
+            <strong>
+              Viewports
+              <InfoTip text="Capture screenshots at different screen widths. Select multiple to generate responsive comparisons. Files are organized into subdirectories by width." />
+            </strong>
+            <div className="viewport-checkboxes">
+              {([
+                { label: 'Desktop', width: 1280 },
+                { label: 'Tablet', width: 768 },
+                { label: 'Mobile', width: 375 },
+              ] as const).map(({ label, width }) => (
+                <label key={width} className="toggle-label">
+                  {label} ({width}px)
+                  <input
+                    type="checkbox"
+                    checked={settings.viewports.includes(width)}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? [...settings.viewports, width].sort((a, b) => b - a)
+                        : settings.viewports.filter((v) => v !== width);
+                      if (next.length > 0) onChange({ viewports: next });
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
           <label className="toggle-label">
-            Show Browser:
+            <span className="label-text">
+              Export PDF
+              <InfoTip text="Automatically generate a PDF containing all screenshots after capture completes. The PDF is saved in the output folder." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.exportPdf}
+              onChange={(e) => onChange({ exportPdf: e.target.checked })}
+            />
+          </label>
+          <label className="toggle-label">
+            <span className="label-text">
+              Show Browser
+              <InfoTip text="Run Chromium in visible mode so you can watch it navigate. Useful for debugging login or content loading issues." />
+            </span>
             <input
               type="checkbox"
               checked={!settings.headless}
@@ -80,7 +172,10 @@ export function SettingsPanel({ settings, onChange }: Props) {
             />
           </label>
           <div className="settings-section">
-            <strong>Login (optional):</strong>
+            <strong>
+              Login
+              <InfoTip text="Automatically log in before crawling or screenshotting. Fills common username/password form fields and submits. Session persists across all pages." />
+            </strong>
             <div className="login-fields">
               <input
                 type="url"
@@ -103,7 +198,10 @@ export function SettingsPanel({ settings, onChange }: Props) {
             </div>
           </div>
           <div className="settings-section">
-            <strong>Session Cookies:</strong>
+            <strong>
+              Session Cookies
+              <InfoTip text="Inject custom cookies into the browser before navigating. Use this for sites where you have session tokens but no login form." position="above" />
+            </strong>
             <CookieEditor
               cookies={settings.cookies}
               onChange={(cookies) => onChange({ cookies })}

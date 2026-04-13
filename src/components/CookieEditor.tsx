@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import type { CookieEntry } from '../context/AppContext';
 
 interface Props {
@@ -29,7 +30,7 @@ export function CookieEditor({ cookies, onChange }: Props) {
         {cookies.map((cookie, i) => (
           <div key={i} className="cookie-entry">
             <span>{cookie.name}={cookie.value} ({cookie.domain})</span>
-            <button onClick={() => removeCookie(i)} type="button">Remove</button>
+            <button onClick={() => removeCookie(i)} type="button"><X size={12} /></button>
           </div>
         ))}
       </div>
@@ -37,7 +38,7 @@ export function CookieEditor({ cookies, onChange }: Props) {
         <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <input placeholder="Value" value={value} onChange={(e) => setValue(e.target.value)} />
         <input placeholder="Domain" value={domain} onChange={(e) => setDomain(e.target.value)} />
-        <button onClick={addCookie} type="button">Add Cookie</button>
+        <button onClick={addCookie} type="button"><Plus size={14} /> Add</button>
       </div>
     </div>
   );

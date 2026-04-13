@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Globe } from 'lucide-react';
 import { useAppState, useAppDispatch } from '../context/AppContext';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { startCrawl } from '../lib/tauri';
@@ -50,6 +51,8 @@ export function UrlInput() {
         state.settings.loginUrl,
         state.settings.loginUsername,
         state.settings.loginPassword,
+        state.settings.requestDelayMs,
+        state.settings.maxRetries,
       );
     } catch (err) {
       console.error('startCrawl invoke failed:', err);
@@ -59,6 +62,7 @@ export function UrlInput() {
 
   return (
     <div className="screen url-input-screen">
+      <img src="/splash.png" alt="" width={200} height={200} style={{ objectFit: 'contain' }} className="app-logo" />
       <h1>Spinneret</h1>
       <div className="url-form">
         <input
@@ -71,7 +75,7 @@ export function UrlInput() {
           }}
           onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
         />
-        <button onClick={handleSubmit} type="button">Map Site</button>
+        <button onClick={handleSubmit} type="button"><Globe size={16} /> Map Site</button>
       </div>
       {error && <p className="error">{error}</p>}
       <SettingsPanel

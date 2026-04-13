@@ -22,10 +22,14 @@ export interface Settings {
   cookies: CookieEntry[];
   chunkHeight: number | null;
   screenshotDelay: number;
+  viewports: number[];
+  exportPdf: boolean;
   headless: boolean;
   loginUrl: string;
   loginUsername: string;
   loginPassword: string;
+  requestDelayMs: number;
+  maxRetries: number;
 }
 
 export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
@@ -41,6 +45,9 @@ export interface AppState {
   crawlStoppedEarly: boolean;
   screenshotStatus: ScreenshotStatus;
   screenshotProgress: Map<string, { status: PageScreenshotStatus; file?: string; error?: string }>;
+  pdfStatus: 'idle' | 'generating' | 'done' | 'failed';
+  pdfFile: string;
+  pdfError: string;
   outputDir: string;
   lastError: string;
 }
@@ -52,10 +59,14 @@ const defaultSettings: Settings = {
   cookies: [],
   chunkHeight: null,
   screenshotDelay: 2,
+  viewports: [1280],
+  exportPdf: false,
   headless: true,
   loginUrl: '',
   loginUsername: '',
   loginPassword: '',
+  requestDelayMs: 0,
+  maxRetries: 2,
 };
 
 export const initialState: AppState = {
@@ -67,6 +78,9 @@ export const initialState: AppState = {
   crawlStoppedEarly: false,
   screenshotStatus: 'idle',
   screenshotProgress: new Map(),
+  pdfStatus: 'idle',
+  pdfFile: '',
+  pdfError: '',
   outputDir: '',
   lastError: '',
 };
@@ -85,8 +99,10 @@ export type Action =
   | { type: 'DESELECT_ALL' }
   | { type: 'SET_OUTPUT_DIR'; dir: string }
   | { type: 'START_SCREENSHOTS' }
-  | { type: 'SCREENSHOT_PROGRESS'; url: string; status: 'done' | 'failed'; file?: string; error?: string }
+  | { type: 'SCREENSHOT_PROGRESS'; url: string; viewport?: number; status: 'done' | 'failed'; file?: string; error?: string }
   | { type: 'SCREENSHOT_COMPLETE' }
+  | { type: 'SCREENSHOT_PDF'; status: 'generating' | 'done' | 'failed'; file?: string; error?: string }
+  | { type: 'RETRY_FAILED' }
   | { type: 'SIDECAR_ERROR'; error: string }
   | { type: 'RESET' };
 
@@ -165,15 +181,20 @@ export function appReducer(state: AppState, action: Action): AppState {
 
     case 'START_SCREENSHOTS': {
       const progress = new Map<string, { status: PageScreenshotStatus }>();
+      const viewports = state.settings.viewports;
       for (const url of state.selection) {
-        progress.set(url, { status: 'pending' });
+        for (const vp of viewports) {
+          const key = viewports.length > 1 ? `${url}::${vp}` : url;
+          progress.set(key, { status: 'pending' });
+        }
       }
-      return { ...state, screenshotStatus: 'running', screenshotProgress: progress };
+      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '' };
     }
 
     case 'SCREENSHOT_PROGRESS': {
       const progress = new Map(state.screenshotProgress);
-      progress.set(action.url, {
+      const key = action.viewport ? `${action.url}::${action.viewport}` : action.url;
+      progress.set(key, {
         status: action.status,
         file: action.file,
         error: action.error,
@@ -183,6 +204,24 @@ export function appReducer(state: AppState, action: Action): AppState {
 
     case 'SCREENSHOT_COMPLETE':
       return { ...state, screenshotStatus: 'complete' };
+
+    case 'SCREENSHOT_PDF':
+      return {
+        ...state,
+        pdfStatus: action.status,
+        pdfFile: action.file ?? state.pdfFile,
+        pdfError: action.error ?? '',
+      };
+
+    case 'RETRY_FAILED': {
+      const progress = new Map(state.screenshotProgress);
+      for (const [url, entry] of progress) {
+        if (entry.status === 'failed') {
+          progress.set(url, { status: 'pending' });
+        }
+      }
+      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '' };
+    }
 
     case 'SIDECAR_ERROR':
       return { ...state, crawlStatus: 'error', screenshotStatus: 'error' };
