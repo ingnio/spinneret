@@ -27,6 +27,12 @@ dist-ssr
 .agents/
 .claude/
 docs/
+skills-lock.json
+.vite/
+
+# Generated mobile icons (not needed for desktop)
+src-tauri/icons/android/
+src-tauri/icons/ios/
 
 # Sidecar
 sidecar/node_modules/
