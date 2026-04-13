@@ -67,7 +67,7 @@ const SIDECAR_NM = join(SIDECAR_DIR, 'node_modules');
 const OUT_NM = join(OUT_DIR, 'node_modules');
 mkdirSync(OUT_NM, { recursive: true });
 
-const depsToClone = ['playwright', 'playwright-core', 'sharp'];
+const depsToClone = ['playwright', 'playwright-core', 'sharp', 'detect-libc', 'semver'];
 for (const dep of depsToClone) {
   const src = join(SIDECAR_NM, dep);
   if (existsSync(src)) {

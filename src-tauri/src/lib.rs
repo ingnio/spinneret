@@ -81,8 +81,8 @@ fn spawn_sidecar(
 
     let mut sidecar = SidecarProcess::spawn(&cmd, &args)?;
 
-    // Forward stderr logs
-    sidecar.start_stderr_logger();
+    // Forward stderr logs to both eprintln and the startup log file
+    sidecar.start_stderr_logger(Some(Arc::new(|msg: &str| log_to_file(msg))));
 
     // Set up a swappable callback — starts as health check, then switches to event forwarding
     let (tx, rx) = mpsc::channel();

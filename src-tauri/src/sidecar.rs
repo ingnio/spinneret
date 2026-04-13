@@ -86,14 +86,19 @@ impl SidecarProcess {
         });
     }
 
-    pub fn start_stderr_logger(&mut self) {
+    pub fn start_stderr_logger(&mut self, log_fn: Option<Arc<dyn Fn(&str) + Send + Sync>>) {
         let stderr = self.child.stderr.take().expect("stderr already taken");
 
         thread::spawn(move || {
             let reader = BufReader::new(stderr);
             for line in reader.lines() {
                 match line {
-                    Ok(text) => eprintln!("[sidecar] {text}"),
+                    Ok(text) => {
+                        eprintln!("[sidecar] {text}");
+                        if let Some(ref log) = log_fn {
+                            log(&format!("[sidecar] {text}"));
+                        }
+                    }
                     Err(_) => break,
                 }
             }
