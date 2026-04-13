@@ -80,7 +80,3 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Show Browser | Run Chromium visibly for debugging |
 | Login | Auto-fill username/password on a login page before crawling |
 | Cookies | Inject custom session cookies |
-
-## License
-
-MIT
