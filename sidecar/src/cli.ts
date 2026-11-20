@@ -3,7 +3,8 @@
 
 import { resolve } from 'node:path';
 import { handleCommand, setLogEnabled, shutdown } from './index.js';
-import { HELP_TEXT, parseCliArgs, UsageError, type CliOptions } from './cli-args.js';
+import { HELP_TEXT, parseCliArgs, parseDiffArgs, UsageError, type CliOptions, type DiffCliOptions } from './cli-args.js';
+import { diffRuns, DiffError } from './diff.js';
 import type { Response } from './protocol.js';
 
 interface PageResult {
@@ -159,7 +160,55 @@ async function run(opts: CliOptions): Promise<number> {
   return 0;
 }
 
+async function runDiff(opts: DiffCliOptions): Promise<number> {
+  const progress = (line: string) => {
+    if (!opts.quiet) process.stderr.write(line + '\n');
+  };
+
+  let result;
+  try {
+    result = await diffRuns({
+      oldDir: opts.oldDir,
+      newDir: opts.newDir,
+      reportDir: opts.outDir ?? undefined,
+      threshold: opts.threshold,
+      onProgress: (done, total, page) => {
+        const detail = page.status === 'changed' ? ` (${(page.ratio * 100).toFixed(2)}%)` : '';
+        progress(`  [${done}/${total}] ${page.status}${detail} ${page.url} @${page.viewport}px`);
+      },
+    });
+  } catch (err) {
+    process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
+    return err instanceof DiffError ? 3 : 1;
+  }
+
+  const { counts } = result;
+  progress(
+    `${counts.changed} changed, ${counts.added} added, ${counts.removed} removed, ${counts.unchanged} unchanged`,
+  );
+  process.stdout.write((opts.json ? JSON.stringify(result, null, 2) : result.reportFile) + '\n');
+  return counts.changed + counts.added + counts.removed > 0 ? 1 : 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
+  if (argv[0] === 'diff') {
+    let diffOpts: DiffCliOptions;
+    try {
+      diffOpts = parseDiffArgs(argv.slice(1));
+    } catch (err) {
+      if (err instanceof UsageError) {
+        process.stderr.write(`${err.message}\n\nRun with --help for usage.\n`);
+        return 2;
+      }
+      throw err;
+    }
+    if (diffOpts.help) {
+      process.stdout.write(HELP_TEXT);
+      return 0;
+    }
+    return runDiff(diffOpts);
+  }
+
   let opts: CliOptions;
   try {
     opts = parseCliArgs(argv, process.env);

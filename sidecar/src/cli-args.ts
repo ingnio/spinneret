@@ -5,6 +5,7 @@ export const HELP_TEXT = `Spinneret — crawl a website and capture full-page sc
 
 Usage:
   spinneret <url> [options]
+  spinneret diff <old-run> <new-run> [options]    Compare two capture folders
 
 Output:
   -o, --out <dir>            Folder for screenshots (default: ./spinneret-<host>-<timestamp>)
@@ -49,10 +50,23 @@ trailing $ matches the end.
 
 Exit codes: 0 success, 1 crawl or screenshot failure, 2 invalid usage.
 
+Comparing runs (spinneret diff):
+  -o, --out <dir>            Folder for the report (default: <new-run>/diff-report)
+      --threshold <percent>  Only count a page as changed above this share of
+                             differing pixels, for noisy sites (default: 0).
+                             A page with 100 or fewer differing pixels always
+                             counts as unchanged.
+      --json                 Print the comparison as JSON on stdout
+  -q, --quiet                No progress output on stderr
+  Writes index.html, diff.json and one highlighted image per changed page.
+  Exit codes: 0 no differences, 1 differences found, 2 invalid usage,
+  3 the runs could not be compared.
+
 Examples:
   spinneret https://example.com --map-only
   spinneret https://example.com -o shots --viewport 1280,375 --pdf
   spinneret https://example.com/docs/ --include /docs/ --max-pages 50 --json
+  spinneret diff shots-monday shots-friday
 `;
 
 /** Thrown for bad command lines; the runner prints the message and exits 2. */
@@ -223,5 +237,63 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
       hideCookieBanners: !values['keep-cookie-banners'],
       hideSelectors: values.hide ?? [],
     },
+  };
+}
+
+export interface DiffCliOptions {
+  help: boolean;
+  oldDir: string;
+  newDir: string;
+  outDir: string | null;
+  /** Share of changed pixels, 0 to 1. */
+  threshold: number;
+  json: boolean;
+  quiet: boolean;
+}
+
+/** Parses the arguments that follow `spinneret diff`. */
+export function parseDiffArgs(argv: string[]): DiffCliOptions {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        out: { type: 'string', short: 'o' },
+        threshold: { type: 'string' },
+        json: { type: 'boolean' },
+        quiet: { type: 'boolean', short: 'q' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err));
+  }
+
+  const { values, positionals } = parsed;
+  const base = { oldDir: '', newDir: '', outDir: null, threshold: 0, json: false, quiet: false };
+  if (values.help) return { help: true, ...base };
+
+  if (positionals.length !== 2) {
+    throw new UsageError(`diff needs two folders, the old run and the new run; got ${positionals.length}`);
+  }
+
+  let threshold = 0;
+  if (values.threshold !== undefined) {
+    const pct = Number(values.threshold);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      throw new UsageError(`--threshold needs a percentage from 0 to 100, got "${values.threshold}"`);
+    }
+    threshold = pct / 100;
+  }
+
+  return {
+    help: false,
+    oldDir: positionals[0],
+    newDir: positionals[1],
+    outDir: values.out ?? null,
+    threshold,
+    json: Boolean(values.json),
+    quiet: Boolean(values.quiet),
   };
 }

@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
@@ -193,6 +193,10 @@ function getScreenshotDeps(outputDir: string): ScreenshotDeps {
     writeFile: (path: string, data: Buffer) => writeFile(path, data),
     ensureDir: (dir: string) => mkdir(dir, { recursive: true }).then(() => {}),
     existingFiles,
+    manifest: {
+      read: (path: string) => readFile(path, 'utf8').catch(() => null),
+      write: (path: string, text: string) => writeFile(path, text, 'utf8'),
+    },
   };
 }
 

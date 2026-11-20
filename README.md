@@ -22,6 +22,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
 - **Rate Limiting** — Configurable request delay and auto-capped concurrency for rate-limited servers
 - **Retry with Backoff** — Automatic retry on 403/429/5xx errors with exponential backoff
+- **Visual Diff** — Compare two captures of a site and get a report of what changed
 - **Command Line** — Run crawls and captures from scripts, with JSON output
 - **Headed Mode** — Watch the browser navigate in real time for debugging
 
@@ -144,6 +145,25 @@ Common uses:
 Results go to stdout and progress goes to stderr, so output can be piped. The exit code is `0` on success, `1` if the crawl or any screenshot failed, and `2` for an invalid command line. Defaults match the app: `robots.txt` is respected, the sitemap is read, and common cookie banners are hidden. Run with `--help` for every option.
 
 To log in before crawling, pass `--login-url` and `--login-user` and put the password in the `SPINNERET_LOGIN_PASSWORD` environment variable; it is never taken from the command line.
+
+## Comparing Two Runs
+
+Every capture writes a `manifest.json` recording which screenshot came from which page. With it, two captures of the same site can be compared, for example before and after a deploy:
+
+```bash
+spinneret https://example.com -o before
+# ...deploy...
+spinneret https://example.com -o after
+spinneret diff before after
+```
+
+`diff` matches pages by URL and viewport, compares them pixel by pixel, and writes a report to `after/diff-report/index.html`. Each page is listed as changed, added, removed or unchanged, and changed pages show the before and after screenshots next to an image with the differences highlighted. The same results are saved as `diff.json`.
+
+A page counts as changed when more than 100 pixels differ or its size changed. Anti-aliasing and barely visible colour shifts are ignored, and animations are frozen during capture so an unchanged page produces an identical image each time. For sites with content that varies between visits, hide it with **Hide Elements** in both runs, or raise the bar with `--threshold <percent>`.
+
+The exit code is `0` when nothing differs, `1` when something does, `2` for an invalid command line and `3` if the runs can't be compared, so `spinneret diff` can gate a deploy script. Both runs must have been captured by a version of Spinneret that writes the manifest.
+
+A change that shifts everything below it, such as a new banner at the top, shows as a large difference because the comparison is pixel by pixel.
 
 ## Running the Tests
 

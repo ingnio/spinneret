@@ -7,12 +7,13 @@ import { urlToFilenameDeduped } from './filename.js';
 import { gotoWithRetry, type GotoLikePage } from './retry.js';
 import { hideElementsInPage, resolveHideSelectors } from './hide.js';
 import { DEFAULT_SCROLL_OPTIONS, scrollThroughPage } from './scroll.js';
+import { MANIFEST_FILENAME, mergeManifest, parseManifest, type ManifestEntry } from './manifest.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
     setViewportSize: (size: { width: number; height: number }) => Promise<void>;
     goto: (url: string, opts?: { waitUntil?: string; timeout?: number }) => Promise<any>;
-    screenshot: (opts: { path?: string; fullPage: boolean }) => Promise<Buffer>;
+    screenshot: (opts: { path?: string; fullPage: boolean; animations?: 'disabled' | 'allow' }) => Promise<Buffer>;
     evaluate?: <Arg, Result>(fn: (arg: Arg) => Result, arg: Arg) => Promise<Result>;
     close: () => Promise<void>;
   }>;
@@ -22,6 +23,14 @@ export interface ScreenshotDeps {
   getImageSize?: (buffer: Buffer) => Promise<{ width: number; height: number }>;
   cropImage?: (buffer: Buffer, region: { left: number; top: number; width: number; height: number }) => Promise<Buffer>;
   readFile?: (path: string) => Promise<Buffer>;
+  /**
+   * Reads and writes the run's manifest.json. When absent no manifest is kept.
+   * `read` returns null if the file does not exist yet.
+   */
+  manifest?: {
+    read: (path: string) => Promise<string | null>;
+    write: (path: string, text: string) => Promise<void>;
+  };
 }
 
 const DEFAULT_VIEWPORT_WIDTH = 1280;
@@ -64,6 +73,13 @@ export async function takeScreenshots(
     }
   }
   const multiHost = hosts.size > 1;
+
+  // Which files each page produced, for manifest.json
+  const manifestEntries: ManifestEntry[] = [];
+  const recordFiles = (url: string, viewport: number, dir: string, filenames: string[]) => {
+    const prefix = dir === cmd.outputDir ? '' : `${posix.basename(dir)}/`;
+    manifestEntries.push({ url, viewport, files: filenames.map((name) => prefix + name) });
+  };
   const hideSelectors = resolveHideSelectors(cmd.hideCookieBanners, cmd.hideSelectors);
 
   // Outer loop: viewports — minimizes viewport switching
@@ -120,7 +136,9 @@ export async function takeScreenshots(
           }
         }
 
-        const fullBuffer = await page.screenshot({ fullPage: true });
+        // Animations are frozen at their end state so two runs of an unchanged
+        // page produce the same image.
+        const fullBuffer = await page.screenshot({ fullPage: true, animations: 'disabled' });
         const crop = deps.cropImage ?? defaultCropImage;
         const getSize = deps.getImageSize ?? defaultGetImageSize;
 
@@ -141,6 +159,7 @@ export async function takeScreenshots(
             await deps.writeFile(outputPath, fullBuffer);
             allSavedFiles.push(outputPath);
 
+            recordFiles(url, vpWidth, vpOutputDir, [filename]);
             emit(serializeResponse({ ...progressBase, status: 'done', file: filename }));
           } else {
             const baseFilename = urlToFilenameDeduped(url, usedNames, multiHost);
@@ -158,6 +177,7 @@ export async function takeScreenshots(
               files.push(chunkFilename);
             }
 
+            recordFiles(url, vpWidth, vpOutputDir, files);
             emit(serializeResponse({ ...progressBase, status: 'done', file: files.join(', ') }));
           }
         } else {
@@ -166,6 +186,7 @@ export async function takeScreenshots(
           await deps.writeFile(outputPath, fullBuffer);
           allSavedFiles.push(outputPath);
 
+          recordFiles(url, vpWidth, vpOutputDir, [filename]);
           emit(serializeResponse({ ...progressBase, status: 'done', file: filename }));
         }
       } catch (err) {
@@ -183,6 +204,21 @@ export async function takeScreenshots(
       } finally {
         await page.close();
       }
+    }
+  }
+
+  // Record what was captured so runs can be compared later. Entries already
+  // in the folder are kept, so retrying failed pages adds to the manifest.
+  if (deps.manifest && manifestEntries.length > 0) {
+    try {
+      const manifestPath = posix.join(cmd.outputDir, MANIFEST_FILENAME);
+      const existingText = await deps.manifest.read(manifestPath);
+      const existing = existingText === null ? null : parseManifest(existingText);
+      const manifest = mergeManifest(existing, manifestEntries, new Date().toISOString());
+      await deps.manifest.write(manifestPath, JSON.stringify(manifest, null, 2));
+    } catch {
+      // The screenshots themselves are saved; a missing manifest only
+      // prevents this run from being compared.
     }
   }
 

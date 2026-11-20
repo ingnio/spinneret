@@ -360,4 +360,77 @@ describe('takeScreenshots', () => {
       expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
     });
   });
+
+  describe('manifest', () => {
+    const run = async (cmd: Partial<ScreenshotCommand>, existing: string | null = null, imageSize?: { width: number; height: number }) => {
+      const written: Record<string, string> = {};
+      const deps = makeDeps(imageSize ? { imageSize } : undefined);
+      deps.manifest = {
+        read: vi.fn().mockResolvedValue(existing),
+        write: vi.fn().mockImplementation(async (path: string, text: string) => {
+          written[path] = text;
+        }),
+      };
+      await takeScreenshots(
+        { id: 'req-m', type: 'screenshot', urls: [], outputDir: '/tmp/output', cookies: [], ...cmd },
+        () => {},
+        deps,
+      );
+      const text = written['/tmp/output/manifest.json'];
+      return { manifest: text ? JSON.parse(text) : null, deps };
+    };
+
+    it('records each page with its viewport and file', async () => {
+      const { manifest } = await run({ urls: ['https://example.com/', 'https://example.com/about'] });
+
+      expect(manifest.version).toBe(1);
+      expect(manifest.capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(manifest.entries).toEqual([
+        { url: 'https://example.com/', viewport: 1280, files: ['index.png'] },
+        { url: 'https://example.com/about', viewport: 1280, files: ['about.png'] },
+      ]);
+    });
+
+    it('uses viewport subfolders and lists every chunk', async () => {
+      const { manifest } = await run(
+        { urls: ['https://example.com/long'], viewports: [1280, 375], chunkHeight: 1000 },
+        null,
+        { width: 1280, height: 2500 },
+      );
+
+      expect(manifest.entries).toEqual([
+        { url: 'https://example.com/long', viewport: 1280, files: ['1280/long-chunk-1.png', '1280/long-chunk-2.png', '1280/long-chunk-3.png'] },
+        { url: 'https://example.com/long', viewport: 375, files: ['375/long-chunk-1.png', '375/long-chunk-2.png', '375/long-chunk-3.png'] },
+      ]);
+    });
+
+    it('keeps earlier entries and replaces a page that was captured again', async () => {
+      const existing = JSON.stringify({
+        version: 1,
+        capturedAt: '2026-01-01T00:00:00.000Z',
+        entries: [
+          { url: 'https://example.com/', viewport: 1280, files: ['index.png'] },
+          { url: 'https://example.com/about', viewport: 1280, files: ['old-about.png'] },
+        ],
+      });
+      const { manifest } = await run({ urls: ['https://example.com/about'] }, existing);
+
+      expect(manifest.entries).toEqual([
+        { url: 'https://example.com/', viewport: 1280, files: ['index.png'] },
+        { url: 'https://example.com/about', viewport: 1280, files: ['about.png'] },
+      ]);
+    });
+
+    it('leaves failed pages out and writes nothing when every page failed', async () => {
+      const deps = makeDeps({ failUrls: new Set(['https://example.com/broken']) });
+      const write = vi.fn();
+      deps.manifest = { read: vi.fn().mockResolvedValue(null), write };
+      await takeScreenshots(
+        { id: 'req-m', type: 'screenshot', urls: ['https://example.com/broken'], outputDir: '/tmp/output', cookies: [] },
+        () => {},
+        deps,
+      );
+      expect(write).not.toHaveBeenCalled();
+    });
+  });
 });

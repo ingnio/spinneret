@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCliArgs, UsageError } from '../src/cli-args.js';
+import { parseCliArgs, parseDiffArgs, UsageError } from '../src/cli-args.js';
 
 describe('parseCliArgs', () => {
   it('uses the same defaults as the app for a bare URL', () => {
@@ -120,5 +120,36 @@ describe('parseCliArgs', () => {
   ])('rejects %j', (args, message) => {
     expect(() => parseCliArgs(args as string[])).toThrow(UsageError);
     expect(() => parseCliArgs(args as string[])).toThrow(message as RegExp);
+  });
+});
+
+describe('parseDiffArgs', () => {
+  it('takes the old and new folders with default threshold', () => {
+    expect(parseDiffArgs(['monday', 'friday'])).toEqual({
+      help: false,
+      oldDir: 'monday',
+      newDir: 'friday',
+      outDir: null,
+      threshold: 0,
+      json: false,
+      quiet: false,
+    });
+  });
+
+  it('reads the threshold as a percentage', () => {
+    const opts = parseDiffArgs(['a', 'b', '--threshold', '2.5', '-o', 'report', '--json', '-q']);
+    expect(opts).toMatchObject({ threshold: 0.025, outDir: 'report', json: true, quiet: true });
+    expect(parseDiffArgs(['a', 'b', '--threshold', '0']).threshold).toBe(0);
+  });
+
+  it.each([
+    [['only-one'], /two folders/],
+    [['a', 'b', 'c'], /two folders/],
+    [['a', 'b', '--threshold', 'lots'], /--threshold/],
+    [['a', 'b', '--threshold', '150'], /--threshold/],
+    [['a', 'b', '--nope'], /nope/],
+  ])('rejects %j', (args, message) => {
+    expect(() => parseDiffArgs(args as string[])).toThrow(UsageError);
+    expect(() => parseDiffArgs(args as string[])).toThrow(message as RegExp);
   });
 });
