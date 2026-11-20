@@ -47,6 +47,10 @@ pub enum SidecarCommand {
         respect_robots: bool,
         #[serde(rename = "useSitemap")]
         use_sitemap: bool,
+        #[serde(rename = "includePatterns")]
+        include_patterns: Vec<String>,
+        #[serde(rename = "excludePatterns")]
+        exclude_patterns: Vec<String>,
     },
     Screenshot {
         id: String,
@@ -104,6 +108,8 @@ pub enum SidecarResponse {
         robots_skipped: u32,
         #[serde(rename = "sitemapPages", default)]
         sitemap_pages: u32,
+        #[serde(rename = "patternSkipped", default)]
+        pattern_skipped: u32,
     },
     ScreenshotProgress {
         id: String,

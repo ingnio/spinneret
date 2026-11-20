@@ -78,6 +78,13 @@ export function SitemapTree() {
         </div>
       )}
 
+      {state.crawlPatternSkipped > 0 && (
+        <div className="info-banner">
+          {state.crawlPatternSkipped} {state.crawlPatternSkipped === 1 ? 'link was' : 'links were'} left out by
+          your URL filters.
+        </div>
+      )}
+
       {state.crawlRobotsSkipped > 0 && (
         <div className="warning-banner">
           {state.crawlRobotsSkipped} {state.crawlRobotsSkipped === 1 ? 'link was' : 'links were'} skipped

@@ -31,6 +31,8 @@ const validators: { [K in keyof PersistedSettings]: (v: unknown) => v is Persist
   maxRetries: isNumber,
   respectRobots: isBoolean,
   useSitemap: isBoolean,
+  includePatterns: isString,
+  excludePatterns: isString,
 };
 
 const persistedKeys = Object.keys(validators) as (keyof PersistedSettings)[];

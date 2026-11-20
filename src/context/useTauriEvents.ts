@@ -43,6 +43,7 @@ export function useTauriEvents() {
             stoppedEarly: msg.stoppedEarly as boolean,
             robotsSkipped: (msg.robotsSkipped as number | undefined) ?? 0,
             sitemapPages: (msg.sitemapPages as number | undefined) ?? 0,
+            patternSkipped: (msg.patternSkipped as number | undefined) ?? 0,
           });
           break;
 

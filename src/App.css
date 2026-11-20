@@ -434,6 +434,49 @@ button {
   outline: none;
 }
 
+.pattern-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+}
+
+.pattern-fields label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.pattern-fields label > span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.pattern-fields textarea {
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  resize: vertical;
+  min-height: 3.25rem;
+  transition: border-color var(--transition-default), box-shadow var(--transition-default);
+}
+
+.pattern-fields textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.pattern-fields textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+  outline: none;
+}
+
 /* ─── Cookie Editor ─── */
 
 .cookie-editor {

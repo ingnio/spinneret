@@ -15,6 +15,8 @@ export async function startCrawl(
   maxRetries: number,
   respectRobots: boolean,
   useSitemap: boolean,
+  includePatterns: string[],
+  excludePatterns: string[],
 ): Promise<string> {
   return invoke('start_crawl', {
     url,
@@ -30,7 +32,17 @@ export async function startCrawl(
     maxRetries,
     respectRobots,
     useSitemap,
+    includePatterns,
+    excludePatterns,
   });
+}
+
+/** Splits a patterns text field into a list: one pattern per line, or comma-separated. */
+export function splitPatterns(text: string): string[] {
+  return text
+    .split(/[\r\n,]+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
 }
 
 export async function startScreenshots(

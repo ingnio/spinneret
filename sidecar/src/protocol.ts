@@ -34,6 +34,10 @@ export interface CrawlCommand {
   respectRobots?: boolean;
   /** Also crawl pages listed in the site's sitemaps. Defaults to off when omitted. */
   useSitemap?: boolean;
+  /** When set, only pages matching one of these patterns are kept (the start URL always is). */
+  includePatterns?: string[];
+  /** Pages matching any of these patterns are left out. */
+  excludePatterns?: string[];
 }
 
 export interface ScreenshotCommand {
@@ -94,6 +98,8 @@ export interface CrawlCompleteResponse {
   robotsSkipped?: number;
   /** Pages added to the crawl from the site's sitemaps. */
   sitemapPages?: number;
+  /** Links left out by the include / exclude patterns. */
+  patternSkipped?: number;
 }
 
 export interface ScreenshotProgressResponse {

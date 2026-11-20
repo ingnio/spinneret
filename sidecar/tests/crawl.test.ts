@@ -458,4 +458,95 @@ describe('crawl', () => {
       expect(off.emitted.find((m) => m.type === 'crawl-complete').sitemapPages).toBe(0);
     });
   });
+
+  describe('include / exclude patterns', () => {
+    const pages = () => ({
+      'https://example.com/': mockPage([
+        'https://example.com/docs/intro',
+        'https://example.com/blog/post',
+        'https://example.com/pricing',
+      ]),
+      'https://example.com/docs/intro': mockPage(['https://example.com/docs/archive/old', 'https://example.com/docs/api']),
+      'https://example.com/docs/api': mockPage([]),
+      'https://example.com/docs/archive/old': mockPage([]),
+      'https://example.com/blog/post': mockPage(['https://example.com/docs/hidden']),
+      'https://example.com/pricing': mockPage([]),
+      'https://example.com/docs/hidden': mockPage([]),
+    });
+    const baseCmd: CrawlCommand = {
+      id: 'req-1',
+      type: 'crawl',
+      url: 'https://example.com/',
+      maxDepth: null,
+      maxPages: 500,
+      concurrency: 5,
+      cookies: [],
+    };
+    const run = async (cmd: CrawlCommand, extraDeps: Partial<CrawlDeps> = {}) => {
+      const deps = { ...makeDeps(pages()), ...extraDeps };
+      const emitted: any[] = [];
+      await crawl(cmd, (json) => emitted.push(JSON.parse(json)), deps);
+      return {
+        urls: emitted.filter((m) => m.type === 'page-discovered').map((m) => m.url).sort(),
+        complete: emitted.find((m) => m.type === 'crawl-complete'),
+        deps,
+      };
+    };
+
+    it('keeps only included pages, but always crawls the start URL', async () => {
+      const { urls, complete, deps } = await run({ ...baseCmd, includePatterns: ['/docs/'] });
+
+      expect(urls).toEqual([
+        'https://example.com/',
+        'https://example.com/docs/api',
+        'https://example.com/docs/archive/old',
+        'https://example.com/docs/intro',
+      ]);
+      // /blog/post and /pricing were filtered out and never requested
+      expect(complete.patternSkipped).toBe(2);
+      expect(deps.newPage).toHaveBeenCalledTimes(4);
+    });
+
+    it('leaves out excluded pages and does not follow them', async () => {
+      const { urls, complete } = await run({ ...baseCmd, excludePatterns: ['/blog/', 'archive'] });
+
+      expect(urls).toEqual([
+        'https://example.com/',
+        'https://example.com/docs/api',
+        'https://example.com/docs/intro',
+        'https://example.com/pricing',
+      ]);
+      // /docs/hidden is only linked from the excluded blog post
+      expect(urls).not.toContain('https://example.com/docs/hidden');
+      expect(complete.patternSkipped).toBe(2);
+    });
+
+    it('combines include and exclude, with exclude winning', async () => {
+      const { urls } = await run({ ...baseCmd, includePatterns: ['/docs/'], excludePatterns: ['/docs/archive/'] });
+      expect(urls).toEqual([
+        'https://example.com/',
+        'https://example.com/docs/api',
+        'https://example.com/docs/intro',
+      ]);
+    });
+
+    it('filters pages that come from the sitemap', async () => {
+      const fetchSitemap = vi.fn().mockResolvedValue(
+        '<urlset><url><loc>https://example.com/docs/hidden</loc></url><url><loc>https://example.com/blog/post</loc></url></urlset>',
+      );
+      const { urls, complete } = await run(
+        { ...baseCmd, useSitemap: true, includePatterns: ['/docs/'] },
+        { fetchSitemap, fetchRobots: vi.fn().mockResolvedValue(null) },
+      );
+      expect(urls).toContain('https://example.com/docs/hidden');
+      expect(urls).not.toContain('https://example.com/blog/post');
+      expect(complete.sitemapPages).toBe(1);
+    });
+
+    it('reports zero filtered links when no patterns are set', async () => {
+      const { urls, complete } = await run({ ...baseCmd, includePatterns: [], excludePatterns: [] });
+      expect(urls).toHaveLength(7);
+      expect(complete.patternSkipped).toBe(0);
+    });
+  });
 });

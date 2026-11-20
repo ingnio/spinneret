@@ -196,6 +196,34 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
           </label>
           <div className="settings-section">
             <strong>
+              URL Filters
+              <InfoTip text="Narrow the crawl by path. One pattern per line. A pattern starting with / matches from the start of the path (/docs/); anything else matches anywhere (print). Use * as a wildcard and end with $ to match the end. The start URL is always crawled." />
+            </strong>
+            <div className="pattern-fields">
+              <label>
+                <span>Only include</span>
+                <textarea
+                  rows={2}
+                  spellCheck={false}
+                  placeholder={'/docs/\n/guides/'}
+                  value={settings.includePatterns}
+                  onChange={(e) => onChange({ includePatterns: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>Exclude</span>
+                <textarea
+                  rows={2}
+                  spellCheck={false}
+                  placeholder={'/blog/\n?page='}
+                  value={settings.excludePatterns}
+                  onChange={(e) => onChange({ excludePatterns: e.target.value })}
+                />
+              </label>
+            </div>
+          </div>
+          <div className="settings-section">
+            <strong>
               Login
               <InfoTip text="Automatically log in before crawling or screenshotting. Fills common username/password form fields and submits. Session persists across all pages." />
             </strong>

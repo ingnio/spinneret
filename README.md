@@ -14,6 +14,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Screenshot Chunking** — Split tall pages into manageable chunks by pixel height
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
+- **URL Filters** — Include or exclude parts of a site by path pattern
 - **Sitemap Discovery** — Reads the site's sitemap to find pages that nothing links to
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
 - **Rate Limiting** — Configurable request delay and auto-capped concurrency for rate-limited servers
@@ -77,6 +78,7 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Max Depth | How many links deep to follow from the starting page |
 | Max Pages | Maximum pages to discover during crawl |
 | Concurrency | Simultaneous page requests (auto-capped to 2 when delay is set) |
+| URL Filters | Only include, or exclude, pages whose path matches a pattern (see below) |
 | Use Sitemap | Also crawl pages listed in the site's sitemap, found through `robots.txt` or at `/sitemap.xml` (on by default) |
 | Respect robots.txt | Skip pages the site's `robots.txt` disallows and wait at least its `Crawl-delay` between requests (on by default) |
 | Request Delay | Milliseconds to wait before each request (for rate-limited sites) |
@@ -88,6 +90,19 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Show Browser | Run Chromium visibly for debugging |
 | Login | Auto-fill username/password on a login page before crawling |
 | Cookies | Inject custom session cookies |
+
+### URL filter patterns
+
+Enter one pattern per line. Patterns are matched against the page's path and query string, ignoring case.
+
+| Pattern | Matches |
+|---|---|
+| `/docs/` | Paths that start with `/docs/` |
+| `print` | Paths containing `print` anywhere |
+| `/*/guide*` | `*` stands for any run of characters |
+| `.html$` | A trailing `$` matches the end of the URL |
+
+With **Only include** set, a page is kept only if it matches one of the patterns. **Exclude** always wins over include. The start URL is always crawled, and filtered pages are neither listed nor followed.
 
 Settings are remembered between sessions, except the login password and cookies. **Reset to Defaults** at the bottom of the settings panel restores everything.
 

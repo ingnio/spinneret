@@ -3,6 +3,7 @@ import { serializeResponse, type CrawlCommand } from './protocol.js';
 import { gotoWithRetry } from './retry.js';
 import { ALLOW_ALL, isAllowed, parseRobots, type RobotsRules } from './robots.js';
 import { discoverSitemapUrls } from './sitemap.js';
+import { createUrlFilter } from './patterns.js';
 
 // Upper bound on a site's Crawl-delay so a hostile or mistaken value can't
 // stall a crawl indefinitely.
@@ -42,6 +43,11 @@ export async function crawl(
   let totalDiscovered = 0;
   let stoppedEarly = false;
   let robotsSkipped = 0;
+  let patternSkipped = 0;
+
+  // The start URL is always crawled; the patterns decide which of the pages
+  // found from it are kept.
+  const urlFilter = createUrlFilter(cmd.includePatterns, cmd.excludePatterns);
 
   const origin = new URL(seedUrl).origin;
   const useSitemap = Boolean(cmd.useSitemap && deps.fetchSitemap);
@@ -118,6 +124,10 @@ export async function crawl(
       if (!isSameOrigin(canonical, seedUrl) || seen.has(canonical)) continue;
 
       seen.add(canonical);
+      if (!urlFilter.allows(canonical)) {
+        patternSkipped++;
+        continue;
+      }
       if (!isAllowed(robots, canonical)) {
         robotsSkipped++;
         continue;
@@ -233,6 +243,12 @@ export async function crawl(
         if (seen.has(canonical)) continue;
         if (cmd.maxDepth !== null && childDepth > cmd.maxDepth) continue;
 
+        if (!urlFilter.allows(canonical)) {
+          seen.add(canonical);
+          patternSkipped++;
+          continue;
+        }
+
         if (!isAllowed(robots, canonical)) {
           seen.add(canonical);
           robotsSkipped++;
@@ -262,5 +278,6 @@ export async function crawl(
     stoppedEarly,
     robotsSkipped,
     sitemapPages,
+    patternSkipped,
   }));
 }

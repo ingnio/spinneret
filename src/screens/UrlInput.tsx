@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Globe } from 'lucide-react';
 import { useAppState, useAppDispatch, defaultSettings } from '../context/AppContext';
 import { SettingsPanel } from '../components/SettingsPanel';
-import { startCrawl } from '../lib/tauri';
+import { startCrawl, splitPatterns } from '../lib/tauri';
 import { documentDir, join } from '@tauri-apps/api/path';
 
 function isValidUrl(str: string): boolean {
@@ -55,6 +55,8 @@ export function UrlInput() {
         state.settings.maxRetries,
         state.settings.respectRobots,
         state.settings.useSitemap,
+        splitPatterns(state.settings.includePatterns),
+        splitPatterns(state.settings.excludePatterns),
       );
     } catch (err) {
       console.error('startCrawl invoke failed:', err);
