@@ -141,7 +141,9 @@ button {
 }
 
 .app-logo {
-  border-radius: 16px;
+  display: block;
+  width: 200px;
+  height: 200px;
 }
 
 .url-input-screen h1 {
@@ -150,6 +152,8 @@ button {
   letter-spacing: -0.03em;
   color: var(--text-primary);
   position: relative;
+  /* Sit close under the emblem rather than a full flex gap away */
+  margin-top: -0.5rem;
 }
 
 .tagline {

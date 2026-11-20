@@ -1,10 +1,10 @@
+<p align="center">
+  <img src=".github/assets/spinneret-logo.png" alt="Spinneret. Crawl. Capture. Catalog." width="380">
+</p>
+
 # Spinneret
 
-**Crawl. Capture. Catalog.**
-
 A desktop app for crawling websites and capturing full-page screenshots. Built with Tauri v2, React, and Playwright.
-
-![Spinneret](public/splash.png)
 
 > **Platform:** Windows only for now (Windows 10 and 11). macOS and Linux are not supported yet.
 
