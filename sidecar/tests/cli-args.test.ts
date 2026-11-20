@@ -27,6 +27,7 @@ describe('parseCliArgs', () => {
       chunkHeight: null,
       screenshotDelay: 2,
       exportPdf: false,
+      scrollBeforeCapture: true,
       hideCookieBanners: true,
       hideSelectors: [],
     });
@@ -42,7 +43,7 @@ describe('parseCliArgs', () => {
       '--include', '/docs/', '--include', '/api/', '--exclude', 'print',
       '--subdomains', '--no-sitemap', '--ignore-robots',
       '--viewport', '1280, 375', '--split-height', '2000', '--screenshot-delay', '0.5',
-      '--hide', '#chat', '--hide', '.popup, .modal', '--keep-cookie-banners',
+      '--hide', '#chat', '--hide', '.popup, .modal', '--keep-cookie-banners', '--no-scroll',
     ]);
 
     expect(opts.outDir).toBe('shots');
@@ -68,6 +69,7 @@ describe('parseCliArgs', () => {
       headless: false,
       requestDelayMs: 250,
       maxRetries: 0,
+      scrollBeforeCapture: false,
       hideCookieBanners: false,
       hideSelectors: ['#chat', '.popup, .modal'],
     });

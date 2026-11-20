@@ -30,6 +30,7 @@ Screenshots:
       --viewport <widths>    Comma-separated widths in px (default: 1280)
       --split-height <px>    Split tall pages into chunks of this height
       --screenshot-delay <s> Wait after load before capturing (default: 2)
+      --no-scroll            Don't scroll each page before capturing it
       --hide <selector>      Hide elements matching a CSS selector (repeatable)
       --keep-cookie-banners  Don't hide common cookie banners
 
@@ -112,6 +113,7 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
         viewport: { type: 'string' },
         'split-height': { type: 'string' },
         'screenshot-delay': { type: 'string' },
+        'no-scroll': { type: 'boolean' },
         hide: { type: 'string', multiple: true },
         'keep-cookie-banners': { type: 'boolean' },
         cookie: { type: 'string', multiple: true },
@@ -217,6 +219,7 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
       headless,
       requestDelayMs,
       maxRetries,
+      scrollBeforeCapture: !values['no-scroll'],
       hideCookieBanners: !values['keep-cookie-banners'],
       hideSelectors: values.hide ?? [],
     },

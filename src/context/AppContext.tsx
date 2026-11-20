@@ -38,6 +38,7 @@ export interface Settings {
   includePatterns: string;
   /** Raw text of the exclude box: one pattern per line. */
   excludePatterns: string;
+  scrollBeforeCapture: boolean;
   hideCookieBanners: boolean;
   /** Raw text of the hide box: one CSS selector per line. */
   hideSelectors: string;
@@ -86,6 +87,7 @@ export const defaultSettings: Settings = {
   includeSubdomains: false,
   includePatterns: '',
   excludePatterns: '',
+  scrollBeforeCapture: true,
   hideCookieBanners: true,
   hideSelectors: '',
 };

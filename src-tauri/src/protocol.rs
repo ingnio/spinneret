@@ -72,6 +72,8 @@ pub enum SidecarCommand {
         request_delay_ms: u32,
         #[serde(rename = "maxRetries")]
         max_retries: u32,
+        #[serde(rename = "scrollBeforeCapture")]
+        scroll_before_capture: bool,
         #[serde(rename = "hideCookieBanners")]
         hide_cookie_banners: bool,
         #[serde(rename = "hideSelectors")]

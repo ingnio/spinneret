@@ -67,6 +67,7 @@ export async function startScreenshots(urls: string[], outputDir: string, settin
     headless: settings.headless,
     requestDelayMs: settings.requestDelayMs,
     maxRetries: settings.maxRetries,
+    scrollBeforeCapture: settings.scrollBeforeCapture,
     hideCookieBanners: settings.hideCookieBanners,
     hideSelectors: splitLines(settings.hideSelectors),
   });

@@ -104,6 +104,7 @@ pub async fn start_screenshots(
     headless: bool,
     request_delay_ms: u32,
     max_retries: u32,
+    scroll_before_capture: bool,
     hide_cookie_banners: bool,
     hide_selectors: Vec<String>,
 ) -> Result<String, String> {
@@ -120,6 +121,7 @@ pub async fn start_screenshots(
         headless,
         request_delay_ms,
         max_retries,
+        scroll_before_capture,
         hide_cookie_banners,
         hide_selectors,
     };

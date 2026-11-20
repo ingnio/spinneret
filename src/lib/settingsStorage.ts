@@ -34,6 +34,7 @@ const validators: { [K in keyof PersistedSettings]: (v: unknown) => v is Persist
   includeSubdomains: isBoolean,
   includePatterns: isString,
   excludePatterns: isString,
+  scrollBeforeCapture: isBoolean,
   hideCookieBanners: isBoolean,
   hideSelectors: isString,
 };

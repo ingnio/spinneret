@@ -304,4 +304,60 @@ describe('takeScreenshots', () => {
       'blog.example.com-about.png',
     ]);
   });
+
+  describe('scrolling before capture', () => {
+    const baseCmd: ScreenshotCommand = {
+      id: 'req-s',
+      type: 'screenshot',
+      urls: ['https://example.com/long'],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+    const runWithPage = async (cmd: ScreenshotCommand, evaluate = vi.fn().mockResolvedValue(undefined)) => {
+      const calls: string[] = [];
+      const deps = makeDeps();
+      deps.newPage = vi.fn().mockImplementation(async () => ({
+        setViewportSize: vi.fn().mockResolvedValue(undefined),
+        goto: vi.fn().mockResolvedValue({ status: () => 200 }),
+        evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: unknown) => {
+          calls.push(fn.name);
+          return evaluate(fn, arg);
+        }),
+        screenshot: vi.fn().mockImplementation(async () => {
+          calls.push('screenshot');
+          return Buffer.from('fake-png');
+        }),
+        close: vi.fn().mockResolvedValue(undefined),
+      }));
+      const emitted: any[] = [];
+      await takeScreenshots(cmd, (json) => emitted.push(JSON.parse(json)), deps);
+      return { calls, evaluate, emitted };
+    };
+
+    it('scrolls, then hides, then captures', async () => {
+      const { calls, evaluate } = await runWithPage({
+        ...baseCmd,
+        scrollBeforeCapture: true,
+        hideSelectors: ['#promo'],
+      });
+
+      expect(calls).toEqual(['scrollThroughPage', 'hideElementsInPage', 'screenshot']);
+      expect(evaluate.mock.calls[0][1]).toMatchObject({ stepPauseMs: expect.any(Number), maxHeightPx: expect.any(Number) });
+    });
+
+    it('does not scroll unless asked', async () => {
+      const { calls } = await runWithPage(baseCmd);
+      expect(calls).toEqual(['screenshot']);
+    });
+
+    it('still captures the page when scrolling fails', async () => {
+      const { calls, emitted } = await runWithPage(
+        { ...baseCmd, scrollBeforeCapture: true },
+        vi.fn().mockRejectedValue(new Error('Execution context was destroyed')),
+      );
+
+      expect(calls).toEqual(['scrollThroughPage', 'screenshot']);
+      expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
+    });
+  });
 });

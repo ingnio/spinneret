@@ -112,7 +112,7 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
           <label>
             <span className="label-text">
               Screenshot Delay
-              <InfoTip text="Seconds to wait after page load before taking the screenshot. Increase for pages with animations or lazy-loaded content." />
+              <InfoTip text="Seconds to wait after page load before scrolling and taking the screenshot. Increase for pages that are slow to start up or have intro animations." />
             </span>
             <input
               type="number"
@@ -121,6 +121,17 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
               step={0.5}
               value={settings.screenshotDelay}
               onChange={(e) => onChange({ screenshotDelay: Number(e.target.value) || 0 })}
+            />
+          </label>
+          <label className="toggle-label">
+            <span className="label-text">
+              Scroll Before Capture
+              <InfoTip text="Scroll each page from top to bottom before taking the screenshot, so lazy-loaded images and content that appears on scroll are included. Adds a second or two per page; long pages take longer." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.scrollBeforeCapture}
+              onChange={(e) => onChange({ scrollBeforeCapture: e.target.checked })}
             />
           </label>
           <div className="settings-section">

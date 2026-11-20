@@ -55,6 +55,8 @@ export interface ScreenshotCommand {
   headless?: boolean;
   requestDelayMs?: number;
   maxRetries?: number;
+  /** Scroll each page top to bottom first so lazy-loaded content is present. */
+  scrollBeforeCapture?: boolean;
   /** Hide the consent banners of common cookie tools before capturing. */
   hideCookieBanners?: boolean;
   /** Extra CSS selectors to hide before capturing. */

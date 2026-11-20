@@ -6,6 +6,7 @@ import { serializeResponse, type ScreenshotCommand } from './protocol.js';
 import { urlToFilenameDeduped } from './filename.js';
 import { gotoWithRetry, type GotoLikePage } from './retry.js';
 import { hideElementsInPage, resolveHideSelectors } from './hide.js';
+import { DEFAULT_SCROLL_OPTIONS, scrollThroughPage } from './scroll.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -96,6 +97,17 @@ export async function takeScreenshots(
         const delayMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
         if (delayMs > 0) {
           await new Promise((r) => setTimeout(r, delayMs));
+        }
+
+        // Scroll once the page has had its delay to start up, so its lazy
+        // loaders and scroll observers are listening. Like hiding below, a
+        // failure here must not cost the screenshot.
+        if (cmd.scrollBeforeCapture && page.evaluate) {
+          try {
+            await page.evaluate(scrollThroughPage, DEFAULT_SCROLL_OPTIONS);
+          } catch {
+            // Page navigated or blocked evaluation — capture it as it is
+          }
         }
 
         // Hide after the delay so banners that appear late are caught too.
