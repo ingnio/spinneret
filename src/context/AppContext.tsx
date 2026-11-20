@@ -1,4 +1,5 @@
-import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
+import { loadSettings, saveSettings } from '../lib/settingsStorage';
 
 export interface CookieEntry {
   name: string;
@@ -30,6 +31,7 @@ export interface Settings {
   loginPassword: string;
   requestDelayMs: number;
   maxRetries: number;
+  respectRobots: boolean;
 }
 
 export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
@@ -43,6 +45,7 @@ export interface AppState {
   selection: Set<string>;
   crawlStatus: CrawlStatus;
   crawlStoppedEarly: boolean;
+  crawlRobotsSkipped: number;
   screenshotStatus: ScreenshotStatus;
   screenshotProgress: Map<string, { status: PageScreenshotStatus; file?: string; error?: string }>;
   pdfStatus: 'idle' | 'generating' | 'done' | 'failed';
@@ -52,7 +55,7 @@ export interface AppState {
   lastError: string;
 }
 
-const defaultSettings: Settings = {
+export const defaultSettings: Settings = {
   maxDepth: null,
   maxPages: 500,
   concurrency: 5,
@@ -67,6 +70,7 @@ const defaultSettings: Settings = {
   loginPassword: '',
   requestDelayMs: 0,
   maxRetries: 2,
+  respectRobots: true,
 };
 
 export const initialState: AppState = {
@@ -76,6 +80,7 @@ export const initialState: AppState = {
   selection: new Set(),
   crawlStatus: 'idle',
   crawlStoppedEarly: false,
+  crawlRobotsSkipped: 0,
   screenshotStatus: 'idle',
   screenshotProgress: new Map(),
   pdfStatus: 'idle',
@@ -91,7 +96,7 @@ export type Action =
   | { type: 'START_CRAWL' }
   | { type: 'PAGE_DISCOVERED'; page: PageNode }
   | { type: 'PAGE_UNREACHABLE'; url: string; reason: string }
-  | { type: 'CRAWL_COMPLETE'; total: number; stoppedEarly: boolean }
+  | { type: 'CRAWL_COMPLETE'; total: number; stoppedEarly: boolean; robotsSkipped: number }
   | { type: 'CRAWL_CANCELLED' }
   | { type: 'CRAWL_ERROR'; error: string }
   | { type: 'TOGGLE_PAGE'; url: string }
@@ -122,6 +127,7 @@ export function appReducer(state: AppState, action: Action): AppState {
         pages: new Map(),
         selection: new Set(),
         crawlStoppedEarly: false,
+        crawlRobotsSkipped: 0,
         outputDir,
       };
     }
@@ -147,7 +153,12 @@ export function appReducer(state: AppState, action: Action): AppState {
     }
 
     case 'CRAWL_COMPLETE':
-      return { ...state, crawlStatus: 'complete', crawlStoppedEarly: action.stoppedEarly };
+      return {
+        ...state,
+        crawlStatus: 'complete',
+        crawlStoppedEarly: action.stoppedEarly,
+        crawlRobotsSkipped: action.robotsSkipped,
+      };
 
     case 'CRAWL_CANCELLED':
       return { ...state, crawlStatus: 'cancelled' };
@@ -224,7 +235,7 @@ export function appReducer(state: AppState, action: Action): AppState {
     }
 
     case 'SIDECAR_ERROR':
-      return { ...state, crawlStatus: 'error', screenshotStatus: 'error' };
+      return { ...state, crawlStatus: 'error', screenshotStatus: 'error', lastError: action.error };
 
     case 'RESET':
       return { ...initialState, settings: state.settings };
@@ -238,7 +249,15 @@ const AppContext = createContext<AppState>(initialState);
 const DispatchContext = createContext<Dispatch<Action>>(() => {});
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, initialState);
+  const [state, dispatch] = useReducer(appReducer, initialState, (initial) => ({
+    ...initial,
+    settings: loadSettings(initial.settings),
+  }));
+
+  useEffect(() => {
+    saveSettings(state.settings);
+  }, [state.settings]);
+
   return (
     <AppContext.Provider value={state}>
       <DispatchContext.Provider value={dispatch}>

@@ -384,6 +384,28 @@ button {
   border-top: 1px solid var(--border-subtle);
 }
 
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-footer .secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.settings-note {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 .login-fields {
   display: flex;
   flex-direction: column;

@@ -128,9 +128,27 @@ async function applyCookies(cookies: CookieParam[]): Promise<void> {
   log(`Applied ${cookies.length} cookie(s)`);
 }
 
+// Fetch robots.txt through the browser context so it shares the session's
+// cookies and user agent. A missing file (4xx) or a failed request means the
+// site publishes no rules.
+async function fetchRobots(origin: string): Promise<string | null> {
+  if (!context) return null;
+  try {
+    const response = await context.request.get(`${origin}/robots.txt`, { timeout: 10_000 });
+    if (!response.ok()) {
+      log(`robots.txt: HTTP ${response.status()} — no rules applied`);
+      return null;
+    }
+    return await response.text();
+  } catch (err) {
+    log('robots.txt fetch failed — no rules applied:', err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
 function getCrawlDeps(): CrawlDeps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { newPage: () => context!.newPage() as any };
+  return { newPage: () => context!.newPage() as any, fetchRobots };
 }
 
 function getScreenshotDeps(outputDir: string): ScreenshotDeps {

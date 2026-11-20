@@ -41,6 +41,7 @@ export function useTauriEvents() {
             type: 'CRAWL_COMPLETE',
             total: msg.total as number,
             stoppedEarly: msg.stoppedEarly as boolean,
+            robotsSkipped: (msg.robotsSkipped as number | undefined) ?? 0,
           });
           break;
 

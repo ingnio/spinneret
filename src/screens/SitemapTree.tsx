@@ -71,6 +71,13 @@ export function SitemapTree() {
         </div>
       )}
 
+      {state.crawlRobotsSkipped > 0 && (
+        <div className="warning-banner">
+          {state.crawlRobotsSkipped} {state.crawlRobotsSkipped === 1 ? 'link was' : 'links were'} skipped
+          because robots.txt disallows {state.crawlRobotsSkipped === 1 ? 'it' : 'them'}.
+        </div>
+      )}
+
       <div className="tree-container">
         {sortedPages.map((page) => (
           <TreeNode

@@ -1,6 +1,11 @@
 import { canonicalizeUrl, isSameOrigin, shouldSkipUrl } from './url.js';
 import { serializeResponse, type CrawlCommand } from './protocol.js';
 import { gotoWithRetry } from './retry.js';
+import { ALLOW_ALL, isAllowed, parseRobots, type RobotsRules } from './robots.js';
+
+// Upper bound on a site's Crawl-delay so a hostile or mistaken value can't
+// stall a crawl indefinitely.
+const MAX_CRAWL_DELAY_MS = 30_000;
 
 export interface CrawlDeps {
   newPage: () => Promise<{
@@ -9,6 +14,11 @@ export interface CrawlDeps {
     $$eval: (selector: string, fn: (els: Element[]) => string[]) => Promise<string[]>;
     close: () => Promise<void>;
   }>;
+  /**
+   * Returns the robots.txt body for an origin, or null when the site has none
+   * or it can't be fetched (in which case everything is allowed).
+   */
+  fetchRobots?: (origin: string) => Promise<string | null>;
 }
 
 interface QueueEntry {
@@ -28,6 +38,26 @@ export async function crawl(
   const queue: QueueEntry[] = [{ url: seedUrl, depth: 0, parentUrl: '' }];
   let totalDiscovered = 0;
   let stoppedEarly = false;
+  let robotsSkipped = 0;
+
+  let robots: RobotsRules = ALLOW_ALL;
+  if (cmd.respectRobots && deps.fetchRobots) {
+    try {
+      const text = await deps.fetchRobots(new URL(seedUrl).origin);
+      if (text !== null) robots = parseRobots(text);
+    } catch {
+      // Unreadable robots.txt — treat as absent
+    }
+
+    if (!isAllowed(robots, seedUrl)) {
+      emit(serializeResponse({
+        id: cmd.id,
+        type: 'error',
+        error: `robots.txt disallows crawling ${seedUrl}. Turn off "Respect robots.txt" in Settings to crawl it anyway.`,
+      }));
+      return;
+    }
+  }
 
   // Emit the seed as discovered
   emit(serializeResponse({
@@ -39,7 +69,12 @@ export async function crawl(
   }));
   totalDiscovered++;
 
-  const requestDelayMs = Math.max(0, cmd.requestDelayMs ?? 0);
+  // Honour the site's Crawl-delay when it asks for more than the user's setting
+  const requestDelayMs = Math.max(
+    0,
+    cmd.requestDelayMs ?? 0,
+    Math.min(robots.crawlDelayMs ?? 0, MAX_CRAWL_DELAY_MS),
+  );
   const maxRetries = Math.max(0, cmd.maxRetries ?? 0);
   // When throttling is enabled, cap concurrency to reduce burst pressure on
   // rate-limited servers — otherwise the delay only spaces *batches* apart,
@@ -145,6 +180,12 @@ export async function crawl(
         if (seen.has(canonical)) continue;
         if (cmd.maxDepth !== null && childDepth > cmd.maxDepth) continue;
 
+        if (!isAllowed(robots, canonical)) {
+          seen.add(canonical);
+          robotsSkipped++;
+          continue;
+        }
+
         seen.add(canonical);
         totalDiscovered++;
 
@@ -166,5 +207,6 @@ export async function crawl(
     type: 'crawl-complete',
     total: totalDiscovered,
     stoppedEarly,
+    robotsSkipped,
   }));
 }

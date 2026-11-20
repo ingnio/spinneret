@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Globe } from 'lucide-react';
-import { useAppState, useAppDispatch } from '../context/AppContext';
+import { useAppState, useAppDispatch, defaultSettings } from '../context/AppContext';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { startCrawl } from '../lib/tauri';
 import { documentDir, join } from '@tauri-apps/api/path';
@@ -53,6 +53,7 @@ export function UrlInput() {
         state.settings.loginPassword,
         state.settings.requestDelayMs,
         state.settings.maxRetries,
+        state.settings.respectRobots,
       );
     } catch (err) {
       console.error('startCrawl invoke failed:', err);
@@ -81,6 +82,7 @@ export function UrlInput() {
       <SettingsPanel
         settings={state.settings}
         onChange={(s) => dispatch({ type: 'SET_SETTINGS', settings: s })}
+        onReset={() => dispatch({ type: 'SET_SETTINGS', settings: defaultSettings })}
       />
     </div>
   );

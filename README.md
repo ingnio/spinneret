@@ -14,6 +14,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Screenshot Chunking** — Split tall pages into manageable chunks by pixel height
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
+- **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
 - **Rate Limiting** — Configurable request delay and auto-capped concurrency for rate-limited servers
 - **Retry with Backoff** — Automatic retry on 403/429/5xx errors with exponential backoff
 - **Headed Mode** — Watch the browser navigate in real time for debugging
@@ -75,6 +76,7 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Max Depth | How many links deep to follow from the starting page |
 | Max Pages | Maximum pages to discover during crawl |
 | Concurrency | Simultaneous page requests (auto-capped to 2 when delay is set) |
+| Respect robots.txt | Skip pages the site's `robots.txt` disallows and wait at least its `Crawl-delay` between requests (on by default) |
 | Request Delay | Milliseconds to wait before each request (for rate-limited sites) |
 | Max Retries | Retry attempts on transient errors (403, 429, 5xx) with exponential backoff |
 | Split Height | Split tall screenshots into chunks of this pixel height |
@@ -85,6 +87,8 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Login | Auto-fill username/password on a login page before crawling |
 | Cookies | Inject custom session cookies |
 
+Settings are remembered between sessions, except the login password and cookies. **Reset to Defaults** at the bottom of the settings panel restores everything.
+
 ## Running the Tests
 
 ```bash
@@ -93,9 +97,9 @@ cd sidecar && npm test
 
 ## Responsible Use
 
-Spinneret is meant for sites you own or have permission to crawl. It does not read `robots.txt`, and it sends a regular Chrome user agent rather than a headless one. Use the Request Delay setting to keep load on the target server low, and check a site's terms before pointing Spinneret at it.
+Spinneret is meant for sites you own or have permission to crawl. By default it follows each site's `robots.txt`, reading the rules for the `Spinneret` user agent or, failing that, the `*` group. Only turn that off for sites you are allowed to crawl in full. Pages are requested with a regular Chrome user agent rather than a headless one. Use the Request Delay setting to keep load on the target server low, and check a site's terms before pointing Spinneret at it.
 
-Login credentials and cookies you enter are kept in memory for the session and are not written to disk or to the log file.
+Your settings are saved on your PC between sessions, including the login URL and username. The login password and cookies are kept in memory only: they are never written to disk or to the log file, so you re-enter them each time you open the app.
 
 ## Troubleshooting
 

@@ -53,6 +53,7 @@ pub async fn start_crawl(
     login_password: Option<String>,
     request_delay_ms: u32,
     max_retries: u32,
+    respect_robots: bool,
 ) -> Result<String, String> {
     eprintln!("[tauri] start_crawl called: url={url}, max_depth={max_depth:?}, max_pages={max_pages}, concurrency={concurrency}, headless={headless}, request_delay_ms={request_delay_ms}, max_retries={max_retries}");
     let id = state.next_id();
@@ -69,6 +70,7 @@ pub async fn start_crawl(
         login_password,
         request_delay_ms,
         max_retries,
+        respect_robots,
     };
 
     let sidecar = state.sidecar_or_err()?;

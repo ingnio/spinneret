@@ -30,6 +30,8 @@ export interface CrawlCommand {
   loginPassword?: string;
   requestDelayMs?: number;
   maxRetries?: number;
+  /** Skip URLs the site's robots.txt disallows. Defaults to off when omitted. */
+  respectRobots?: boolean;
 }
 
 export interface ScreenshotCommand {
@@ -86,6 +88,8 @@ export interface CrawlCompleteResponse {
   type: 'crawl-complete';
   total: number;
   stoppedEarly: boolean;
+  /** Links left out of the crawl because robots.txt disallows them. */
+  robotsSkipped?: number;
 }
 
 export interface ScreenshotProgressResponse {

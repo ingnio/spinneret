@@ -13,6 +13,7 @@ export async function startCrawl(
   loginPassword: string | null,
   requestDelayMs: number,
   maxRetries: number,
+  respectRobots: boolean,
 ): Promise<string> {
   return invoke('start_crawl', {
     url,
@@ -26,6 +27,7 @@ export async function startCrawl(
     loginPassword: loginPassword || null,
     requestDelayMs,
     maxRetries,
+    respectRobots,
   });
 }
 

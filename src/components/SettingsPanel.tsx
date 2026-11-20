@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Settings as SettingsIcon, ChevronUp } from 'lucide-react';
+import { Settings as SettingsIcon, ChevronUp, RotateCcw } from 'lucide-react';
 import type { Settings } from '../context/AppContext';
 import { CookieEditor } from './CookieEditor';
 
 interface Props {
   settings: Settings;
   onChange: (settings: Partial<Settings>) => void;
+  onReset: () => void;
 }
 
 function InfoTip({ text, position = 'below' }: { text: string; position?: 'below' | 'above' }) {
@@ -16,7 +17,7 @@ function InfoTip({ text, position = 'below' }: { text: string; position?: 'below
   );
 }
 
-export function SettingsPanel({ settings, onChange }: Props) {
+export function SettingsPanel({ settings, onChange, onReset }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -162,6 +163,17 @@ export function SettingsPanel({ settings, onChange }: Props) {
           </label>
           <label className="toggle-label">
             <span className="label-text">
+              Respect robots.txt
+              <InfoTip text="Skip pages the site's robots.txt asks crawlers not to visit, and wait at least its Crawl-delay between requests. Turn off only for sites you own or have permission to crawl in full." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.respectRobots}
+              onChange={(e) => onChange({ respectRobots: e.target.checked })}
+            />
+          </label>
+          <label className="toggle-label">
+            <span className="label-text">
               Show Browser
               <InfoTip text="Run Chromium in visible mode so you can watch it navigate. Useful for debugging login or content loading issues." />
             </span>
@@ -206,6 +218,14 @@ export function SettingsPanel({ settings, onChange }: Props) {
               cookies={settings.cookies}
               onChange={(cookies) => onChange({ cookies })}
             />
+          </div>
+          <div className="settings-footer">
+            <span className="settings-note">
+              Settings are saved on this PC. The password and cookies are not.
+            </span>
+            <button onClick={onReset} type="button" className="secondary-btn">
+              <RotateCcw size={14} /> Reset to Defaults
+            </button>
           </div>
         </div>
       )}

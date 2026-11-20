@@ -286,4 +286,76 @@ describe('crawl', () => {
     // Should have stopped before visiting all 50+ pages
     expect(complete.total).toBeLessThan(50);
   });
+
+  describe('robots.txt', () => {
+    const pages = () => ({
+      'https://example.com/': mockPage(['https://example.com/about', 'https://example.com/private/a', 'https://example.com/private/b']),
+      'https://example.com/about': mockPage([]),
+      'https://example.com/private/a': mockPage([]),
+      'https://example.com/private/b': mockPage([]),
+    });
+    const baseCmd: CrawlCommand = {
+      id: 'req-1',
+      type: 'crawl',
+      url: 'https://example.com/',
+      maxDepth: null,
+      maxPages: 500,
+      concurrency: 5,
+      cookies: [],
+    };
+    const run = async (cmd: CrawlCommand, robotsTxt: string | null | Error) => {
+      const fetchRobots = vi.fn().mockImplementation(async () => {
+        if (robotsTxt instanceof Error) throw robotsTxt;
+        return robotsTxt;
+      });
+      const deps = { ...makeDeps(pages()), fetchRobots };
+      const emitted: any[] = [];
+      await crawl(cmd, (json) => emitted.push(JSON.parse(json)), deps);
+      return { emitted, fetchRobots, deps };
+    };
+    const urlsOf = (emitted: any[]) =>
+      emitted.filter((m) => m.type === 'page-discovered').map((m) => m.url);
+
+    it('skips disallowed links and reports how many', async () => {
+      const { emitted, fetchRobots, deps } = await run(
+        { ...baseCmd, respectRobots: true },
+        'User-agent: *\nDisallow: /private/',
+      );
+
+      expect(fetchRobots).toHaveBeenCalledWith('https://example.com');
+      expect(urlsOf(emitted)).toEqual(['https://example.com/', 'https://example.com/about']);
+      const complete = emitted.find((m) => m.type === 'crawl-complete');
+      expect(complete.total).toBe(2);
+      expect(complete.robotsSkipped).toBe(2);
+      // Disallowed pages are never requested: seed + /about only
+      expect(deps.newPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores robots.txt when the setting is off', async () => {
+      const { emitted, fetchRobots } = await run(baseCmd, 'User-agent: *\nDisallow: /');
+
+      expect(fetchRobots).not.toHaveBeenCalled();
+      expect(urlsOf(emitted)).toHaveLength(4);
+      expect(emitted.find((m) => m.type === 'crawl-complete').robotsSkipped).toBe(0);
+    });
+
+    it('reports an error and crawls nothing when the start URL is disallowed', async () => {
+      const { emitted, deps } = await run(
+        { ...baseCmd, respectRobots: true },
+        'User-agent: *\nDisallow: /',
+      );
+
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].type).toBe('error');
+      expect(emitted[0].error).toContain('robots.txt');
+      expect(deps.newPage).not.toHaveBeenCalled();
+    });
+
+    it('allows everything when robots.txt is missing or unreadable', async () => {
+      for (const robotsTxt of [null, new Error('network down')]) {
+        const { emitted } = await run({ ...baseCmd, respectRobots: true }, robotsTxt);
+        expect(urlsOf(emitted)).toHaveLength(4);
+      }
+    });
+  });
 });

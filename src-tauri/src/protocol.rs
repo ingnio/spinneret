@@ -43,6 +43,8 @@ pub enum SidecarCommand {
         request_delay_ms: u32,
         #[serde(rename = "maxRetries")]
         max_retries: u32,
+        #[serde(rename = "respectRobots")]
+        respect_robots: bool,
     },
     Screenshot {
         id: String,
@@ -96,6 +98,8 @@ pub enum SidecarResponse {
         total: u32,
         #[serde(rename = "stoppedEarly")]
         stopped_early: bool,
+        #[serde(rename = "robotsSkipped", default)]
+        robots_skipped: u32,
     },
     ScreenshotProgress {
         id: String,
