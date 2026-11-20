@@ -7,7 +7,8 @@ import { urlToFilename, urlToFilenameDeduped } from './filename.js';
 import { gotoWithRetry, type GotoLikePage } from './retry.js';
 import { hideElementsInPage, resolveHideSelectors } from './hide.js';
 import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownPage, scrollThroughPage } from './scroll.js';
-import { MANIFEST_FILENAME, mergeManifest, parseManifest, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
+import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
+import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -15,6 +16,10 @@ export interface ScreenshotDeps {
     goto: (url: string, opts?: { waitUntil?: string; timeout?: number }) => Promise<any>;
     screenshot: (opts: { path?: string; fullPage: boolean; animations?: 'disabled' | 'allow' }) => Promise<Buffer>;
     evaluate?: <Arg, Result>(fn: (arg: Arg) => Result, arg: Arg) => Promise<Result>;
+    /** Current address, used to notice redirects. */
+    url?: () => string;
+    /** Subscribes to console and network events, for the page facts. */
+    on?: (event: string, handler: (arg: any) => void) => unknown;
     /** Records the page to a video file between start and stop. */
     screencast?: {
       start: (opts: { path: string; size: { width: number; height: number } }) => Promise<unknown>;
@@ -41,6 +46,12 @@ export interface ScreenshotDeps {
    * run folder. When absent no report is written.
    */
   writeReport?: (outputDir: string, manifest: Manifest, opts: { pdfFile: string | null }) => Promise<string>;
+}
+
+/** Reads a PNG's pixel size from its header, without decoding the image. */
+function pngSize(buffer: Buffer): { width: number; height: number } | null {
+  const isPng = buffer.length >= 24 && buffer.readUInt32BE(0) === 0x89504e47 && buffer.toString('latin1', 12, 16) === 'IHDR';
+  return isPng ? { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) } : null;
 }
 
 const DEFAULT_VIEWPORT_WIDTH = 1280;
@@ -111,6 +122,9 @@ export async function takeScreenshots(
       try {
         await page.setViewportSize({ width: vpWidth, height: VIEWPORT_HEIGHT });
 
+        // Listen for errors and failed sub-resources from the first request
+        const readEvents = watchPage(page, url);
+        const requestedAt = Date.now();
         const gotoResult = await gotoWithRetry(
           page as unknown as GotoLikePage,
           url,
@@ -120,6 +134,7 @@ export async function takeScreenshots(
         if (!gotoResult.ok) {
           throw new Error(gotoResult.error ?? 'Navigation failed');
         }
+        const loadMs = Math.max(0, Date.now() - requestedAt - requestDelayMs);
 
         const delayMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
         if (delayMs > 0) {
@@ -144,6 +159,16 @@ export async function takeScreenshots(
             await page.evaluate(hideElementsInPage, hideSelectors);
           } catch {
             // Page navigated or blocked evaluation — capture it as it is
+          }
+        }
+
+        // Facts about the page, read as it stands for the screenshot
+        let domFacts: Partial<DomFacts> = {};
+        if (page.evaluate) {
+          try {
+            domFacts = (await page.evaluate(collectDomFacts, undefined)) ?? {};
+          } catch {
+            // The screenshot matters more than its metadata
           }
         }
 
@@ -199,6 +224,23 @@ export async function takeScreenshots(
 
           recordFiles(url, vpWidth, vpOutputDir, [filename]);
           emit(serializeResponse({ ...progressBase, status: 'done', file: filename }));
+        }
+
+        // Attach what was learned to the entry just recorded for this page
+        const recorded = manifestEntries.at(-1);
+        if (recorded?.url === url && recorded.viewport === vpWidth) {
+          const finalUrl = page.url?.();
+          const facts: PageFacts = {
+            ...(finalUrl && finalUrl !== url ? { finalUrl } : {}),
+            ...(gotoResult.status !== undefined ? { status: gotoResult.status } : {}),
+            loadMs,
+            ...domFacts,
+            ...readEvents(),
+          };
+          recorded.capturedAt = new Date().toISOString();
+          const size = pngSize(fullBuffer);
+          if (size) recorded.image = { ...size, bytes: fullBuffer.length };
+          recorded.page = facts;
         }
       } catch (err) {
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {
@@ -285,13 +327,24 @@ export async function takeScreenshots(
   let manifest: Manifest | null = null;
   if (manifestEntries.length > 0 || manifestFailures.length > 0) {
     const capturedAt = new Date().toISOString();
-    manifest = mergeManifest(null, manifestEntries, capturedAt, manifestFailures);
+    const captureSettings: CaptureSettings = {
+      viewports,
+      chunkHeight,
+      screenshotDelay: cmd.screenshotDelay ?? 0,
+      scrollBeforeCapture: Boolean(cmd.scrollBeforeCapture),
+      hideCookieBanners: Boolean(cmd.hideCookieBanners),
+      hideSelectors: (cmd.hideSelectors ?? []).map((s) => s.trim()).filter(Boolean),
+      scrollVideo: Boolean(cmd.scrollVideo),
+      scrollVideoSpeed: cmd.scrollVideoSpeed ?? 'normal',
+      headless: cmd.headless !== false,
+    };
+    manifest = mergeManifest(null, manifestEntries, capturedAt, manifestFailures, captureSettings);
     if (deps.manifest) {
       try {
         const manifestPath = posix.join(cmd.outputDir, MANIFEST_FILENAME);
         const existingText = await deps.manifest.read(manifestPath);
         const existing = existingText === null ? null : parseManifest(existingText);
-        manifest = mergeManifest(existing, manifestEntries, capturedAt, manifestFailures);
+        manifest = mergeManifest(existing, manifestEntries, capturedAt, manifestFailures, captureSettings);
         // Nothing captured, now or before: leave no manifest behind
         if (manifest.entries.length > 0) {
           await deps.manifest.write(manifestPath, JSON.stringify(manifest, null, 2));

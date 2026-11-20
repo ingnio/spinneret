@@ -171,6 +171,28 @@ The exit code is `0` when nothing differs, `1` when something does, `2` for an i
 
 A change that shifts everything below it, such as a new banner at the top, shows as a large difference because the comparison is pixel by pixel.
 
+## The Manifest
+
+Every capture writes `manifest.json` into its output folder. It is what `spinneret diff` and the HTML report read, and it is plain JSON, so scripts and AI agents can query a run without opening any images.
+
+For the run as a whole it records the time, the Spinneret version, and the capture settings used (viewports, delays, hidden selectors and so on). Cookies and login details are never written.
+
+For each page and viewport it records:
+
+| Field | What it holds |
+|---|---|
+| `url`, `viewport`, `files`, `video` | The page, its width, and the screenshot and video files |
+| `capturedAt`, `image` | When it was captured, and the screenshot's pixel size and file size |
+| `page.status`, `page.finalUrl`, `page.loadMs` | HTTP status, the address after any redirect, and load time |
+| `page.title`, `page.description`, `page.h1`, `page.h1Count` | The title, meta description and main heading |
+| `page.canonical`, `page.lang`, `page.robots`, `page.hasViewportMeta` | Canonical URL, language, robots directive, and whether a mobile viewport is declared |
+| `page.ogTitle`, `page.ogImage` | What shows when the page is shared |
+| `page.wordCount`, `page.links`, `page.images`, `page.forms` | Word count, internal and external link counts, image counts including missing alt text and broken images, and forms |
+| `page.pageWidth`, `page.pageHeight` | Full scrollable size of the page |
+| `page.consoleErrors`, `page.failedRequests` | JavaScript errors, and sub-resources that failed or returned an error status. Each lists up to ten, with the true total in `count` |
+
+Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
+
 ## Running the Tests
 
 ```bash

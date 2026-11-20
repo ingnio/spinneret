@@ -242,6 +242,7 @@ describe('takeScreenshots', () => {
         setViewportSize: vi.fn().mockResolvedValue(undefined),
         goto: vi.fn().mockResolvedValue({ status: () => 200 }),
         evaluate: vi.fn().mockImplementation(async (fn: unknown, arg: unknown) => {
+          if ((fn as { name?: string }).name === 'collectDomFacts') return {};
           calls.push('evaluate');
           return evaluate(fn, arg);
         }),
@@ -320,6 +321,7 @@ describe('takeScreenshots', () => {
         setViewportSize: vi.fn().mockResolvedValue(undefined),
         goto: vi.fn().mockResolvedValue({ status: () => 200 }),
         evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: unknown) => {
+          if (fn.name === 'collectDomFacts') return {};
           calls.push(fn.name);
           return evaluate(fn, arg);
         }),
@@ -385,7 +387,7 @@ describe('takeScreenshots', () => {
 
       expect(manifest.version).toBe(1);
       expect(manifest.capturedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-      expect(manifest.entries).toEqual([
+      expect(manifest.entries).toMatchObject([
         { url: 'https://example.com/', viewport: 1280, files: ['index.png'] },
         { url: 'https://example.com/about', viewport: 1280, files: ['about.png'] },
       ]);
@@ -398,7 +400,7 @@ describe('takeScreenshots', () => {
         { width: 1280, height: 2500 },
       );
 
-      expect(manifest.entries).toEqual([
+      expect(manifest.entries).toMatchObject([
         { url: 'https://example.com/long', viewport: 1280, files: ['1280/long-chunk-1.png', '1280/long-chunk-2.png', '1280/long-chunk-3.png'] },
         { url: 'https://example.com/long', viewport: 375, files: ['375/long-chunk-1.png', '375/long-chunk-2.png', '375/long-chunk-3.png'] },
       ]);
@@ -415,7 +417,7 @@ describe('takeScreenshots', () => {
       });
       const { manifest } = await run({ urls: ['https://example.com/about'] }, existing);
 
-      expect(manifest.entries).toEqual([
+      expect(manifest.entries).toMatchObject([
         { url: 'https://example.com/', viewport: 1280, files: ['index.png'] },
         { url: 'https://example.com/about', viewport: 1280, files: ['about.png'] },
       ]);
@@ -454,7 +456,7 @@ describe('takeScreenshots', () => {
       expect(deps.writeReport).toHaveBeenCalledTimes(1);
       const [dir, manifest, opts] = (deps.writeReport as any).mock.calls[0];
       expect(dir).toBe('/tmp/output');
-      expect(manifest.entries).toEqual([{ url: 'https://example.com/', viewport: 1280, files: ['index.png'] }]);
+      expect(manifest.entries).toMatchObject([{ url: 'https://example.com/', viewport: 1280, files: ['index.png'] }]);
       expect(opts).toEqual({ pdfFile: null });
       expect(emitted.find((m) => m.type === 'screenshot-report')).toMatchObject({ file: 'index.html' });
       expect(types.indexOf('screenshot-report')).toBeLessThan(types.indexOf('screenshot-complete'));
@@ -508,6 +510,7 @@ describe('takeScreenshots', () => {
           return { status: () => 200 };
         }),
         evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: unknown) => {
+          if (fn.name === 'collectDomFacts') return {};
           calls.push(fn.name);
           if (fn.name === 'glideDownPage') {
             glides.push(arg);
@@ -552,7 +555,7 @@ describe('takeScreenshots', () => {
       expect(starts[0]).toEqual({ path: '/tmp/output/about.webm', size: { width: 1280, height: 800 } });
       expect(glides[0]).toMatchObject({ pxPerSecond: 500 });
       expect(emitted.find((m) => m.type === 'screenshot-video')).toMatchObject({ status: 'done', file: 'about.webm' });
-      expect(manifest.entries).toEqual([
+      expect(manifest.entries).toMatchObject([
         { url: 'https://example.com/about', viewport: 1280, files: ['about.png'], video: 'about.webm' },
       ]);
     });

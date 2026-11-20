@@ -33,6 +33,22 @@ function pagePath(url: string, showHost: boolean): string {
   }
 }
 
+/** The page's own title, from whichever viewport recorded one. */
+function pageTitleLine(entries: ManifestEntry[]): string {
+  const title = entries.map((e) => e.page?.title).find((t) => t);
+  return title ? `<p class="page-title">${esc(title)}</p>` : '';
+}
+
+/** A badge for pages that loaded with errors, worst case across viewports. */
+function problems(entries: ManifestEntry[]): string {
+  const errors = Math.max(0, ...entries.map((e) => e.page?.consoleErrors?.count ?? 0));
+  const failed = Math.max(0, ...entries.map((e) => e.page?.failedRequests?.count ?? 0));
+  const notes: string[] = [];
+  if (errors > 0) notes.push(`${errors} console error${errors === 1 ? '' : 's'}`);
+  if (failed > 0) notes.push(`${failed} failed request${failed === 1 ? '' : 's'}`);
+  return notes.length > 0 ? `<span class="badge changed" title="Details are in manifest.json">${esc(notes.join(' · '))}</span>` : '';
+}
+
 function figure(entry: ManifestEntry, opts: RunReportOptions): string {
   const first = entry.files[0];
   const preview = opts.thumbFor?.(first) ?? first;
@@ -74,7 +90,8 @@ export function renderRunReport(manifest: Manifest, opts: RunReportOptions = {})
   const cards = urls.map((url) => {
     const entries = byUrl.get(url)!.sort((a, b) => b.viewport - a.viewport);
     return `<article class="card" data-url="${esc(url.toLowerCase())}">
-  <header><h3><a class="url" href="${esc(url)}">${esc(pagePath(url, showHost))}</a></h3></header>
+  <header><h3><a class="url" href="${esc(url)}">${esc(pagePath(url, showHost))}</a></h3>${problems(entries)}</header>
+  ${pageTitleLine(entries)}
   <div class="shots">${entries.map((entry) => figure(entry, opts)).join('')}</div>
 </article>`;
   });
@@ -102,6 +119,7 @@ a { color: inherit; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(${viewports.length > 1 ? 560 : 300}px, 1fr)); gap: 1rem; margin-top: 1.5rem; align-items: start; }
 .cards .card { margin: 0; }
 .card[hidden] { display: none; }
+.page-title { margin: -.5rem 0 .75rem; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 .parts { margin-left: .5rem; }
 .parts a { margin-right: .35rem; }
 .play { float: right; font-weight: 600; text-decoration: none; }

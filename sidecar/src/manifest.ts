@@ -1,7 +1,25 @@
 // Each capture run records which file came from which page in manifest.json,
 // so two runs can be compared by URL and viewport rather than by filename.
 
+import type { PageFacts } from './facts.js';
+
 export const MANIFEST_FILENAME = 'manifest.json';
+
+/** Written into each manifest. Kept equal to package.json by a test. */
+export const SPINNERET_VERSION = '0.1.0';
+
+/** The capture settings a run used. Never includes cookies or login details. */
+export interface CaptureSettings {
+  viewports: number[];
+  chunkHeight: number | null;
+  screenshotDelay: number;
+  scrollBeforeCapture: boolean;
+  hideCookieBanners: boolean;
+  hideSelectors: string[];
+  scrollVideo: boolean;
+  scrollVideoSpeed: string;
+  headless: boolean;
+}
 
 export interface ManifestEntry {
   url: string;
@@ -11,6 +29,12 @@ export interface ManifestEntry {
   files: string[];
   /** Scroll video of the page, relative to the run folder, when one was recorded. */
   video?: string;
+  /** When this page was captured, as an ISO timestamp. */
+  capturedAt?: string;
+  /** Pixel size and file size of the full screenshot, before any splitting. */
+  image?: { width: number; height: number; bytes: number };
+  /** What was learned about the page while it was open. */
+  page?: PageFacts;
 }
 
 export interface ManifestFailure {
@@ -23,6 +47,10 @@ export interface Manifest {
   version: 1;
   /** ISO timestamp of the most recent capture into this folder. */
   capturedAt: string;
+  /** Which tool and version wrote the file. */
+  generator?: { name: string; version: string };
+  /** Settings of the most recent capture into this folder. */
+  capture?: CaptureSettings;
   entries: ManifestEntry[];
   /** Pages that could not be captured and have not succeeded since. */
   failed?: ManifestFailure[];
@@ -58,9 +86,12 @@ export function parseManifest(text: string): Manifest | null {
     (f): f is ManifestFailure =>
       typeof f === 'object' && f !== null && typeof f.url === 'string' && typeof f.viewport === 'number' && typeof f.error === 'string',
   );
+  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
   return {
     version: 1,
     capturedAt: typeof candidate.capturedAt === 'string' ? candidate.capturedAt : '',
+    ...(isObject(candidate.generator) ? { generator: candidate.generator as Manifest['generator'] } : {}),
+    ...(isObject(candidate.capture) ? { capture: candidate.capture as CaptureSettings } : {}),
     entries,
     ...(failed.length > 0 ? { failed } : {}),
   };
@@ -75,6 +106,7 @@ export function mergeManifest(
   entries: ManifestEntry[],
   capturedAt: string,
   failures: ManifestFailure[] = [],
+  capture?: CaptureSettings,
 ): Manifest {
   const byKey = new Map<string, ManifestEntry>();
   for (const entry of existing?.entries ?? []) byKey.set(entryKey(entry), entry);
@@ -88,5 +120,13 @@ export function mergeManifest(
   for (const entry of entries) failedByKey.delete(entryKey(entry));
   const failed = [...failedByKey.values()];
 
-  return { version: 1, capturedAt, entries: [...byKey.values()], ...(failed.length > 0 ? { failed } : {}) };
+  const settings = capture ?? existing?.capture;
+  return {
+    version: 1,
+    capturedAt,
+    generator: { name: 'spinneret', version: SPINNERET_VERSION },
+    ...(settings ? { capture: settings } : {}),
+    entries: [...byKey.values()],
+    ...(failed.length > 0 ? { failed } : {}),
+  };
 }
