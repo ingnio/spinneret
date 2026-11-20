@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Spinneret isn't working as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the site or a minimal public example if you can share one.
+      placeholder: |
+        1. Enter https://example.com
+        2. Set Max Depth to 2
+        3. Click Map Site
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Spinneret version
+      description: The installer version, or the commit if you built from source.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings changed from the defaults
+      description: For example Request Delay, Concurrency, Respect robots.txt, login or cookies in use.
+  - type: textarea
+    id: log
+    attributes:
+      label: Startup log
+      description: >-
+        Contents of `%LOCALAPPDATA%\Spinneret\spinneret-startup.log`.
+        Remove private URLs or anything else you don't want public before pasting.
+      render: text
