@@ -31,6 +31,7 @@ const validators: { [K in keyof PersistedSettings]: (v: unknown) => v is Persist
   maxRetries: isNumber,
   respectRobots: isBoolean,
   useSitemap: isBoolean,
+  includeSubdomains: isBoolean,
   includePatterns: isString,
   excludePatterns: isString,
   hideCookieBanners: isBoolean,

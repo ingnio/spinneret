@@ -55,6 +55,7 @@ pub async fn start_crawl(
     max_retries: u32,
     respect_robots: bool,
     use_sitemap: bool,
+    include_subdomains: bool,
     include_patterns: Vec<String>,
     exclude_patterns: Vec<String>,
 ) -> Result<String, String> {
@@ -75,6 +76,7 @@ pub async fn start_crawl(
         max_retries,
         respect_robots,
         use_sitemap,
+        include_subdomains,
         include_patterns,
         exclude_patterns,
     };

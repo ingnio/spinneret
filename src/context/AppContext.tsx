@@ -33,6 +33,7 @@ export interface Settings {
   maxRetries: number;
   respectRobots: boolean;
   useSitemap: boolean;
+  includeSubdomains: boolean;
   /** Raw text of the include box: one pattern per line. */
   includePatterns: string;
   /** Raw text of the exclude box: one pattern per line. */
@@ -82,6 +83,7 @@ export const defaultSettings: Settings = {
   maxRetries: 2,
   respectRobots: true,
   useSitemap: true,
+  includeSubdomains: false,
   includePatterns: '',
   excludePatterns: '',
   hideCookieBanners: true,

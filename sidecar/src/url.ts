@@ -45,6 +45,29 @@ export function isSameOrigin(url: string, seedUrl: string): boolean {
   }
 }
 
+/**
+ * True when a URL belongs to the crawl. Without subdomains that means the
+ * seed's own origin. With them, any host under the seed's host also counts,
+ * on the same scheme and port. A leading "www." on the seed is ignored, so
+ * starting at www.example.com covers example.com and docs.example.com.
+ */
+export function isInScope(url: string, seedUrl: string, includeSubdomains: boolean): boolean {
+  if (isSameOrigin(url, seedUrl)) return true;
+  if (!includeSubdomains) return false;
+  try {
+    const target = new URL(url);
+    const seed = new URL(seedUrl);
+    if (target.protocol !== seed.protocol) return false;
+    if ((target.port || defaultPort(target.protocol)) !== (seed.port || defaultPort(seed.protocol))) return false;
+
+    const base = seed.hostname.toLowerCase().replace(/^www\./, '');
+    const host = target.hostname.toLowerCase();
+    return host === base || host.endsWith(`.${base}`);
+  } catch {
+    return false;
+  }
+}
+
 function defaultPort(protocol: string): string {
   if (protocol === 'https:') return '443';
   if (protocol === 'http:') return '80';

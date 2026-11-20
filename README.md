@@ -15,6 +15,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
 - **Hide Elements** — Removes common cookie banners from screenshots, plus anything matching your own CSS selectors
+- **Subdomains** — Optionally follow links onto subdomains of the start site
 - **URL Filters** — Include or exclude parts of a site by path pattern
 - **Sitemap Discovery** — Reads the site's sitemap to find pages that nothing links to
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
@@ -80,6 +81,7 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Max Pages | Maximum pages to discover during crawl |
 | Concurrency | Simultaneous page requests (auto-capped to 2 when delay is set) |
 | URL Filters | Only include, or exclude, pages whose path matches a pattern (see below) |
+| Include Subdomains | Also crawl hosts under the start site, such as `docs.example.com` from `example.com` (off by default) |
 | Use Sitemap | Also crawl pages listed in the site's sitemap, found through `robots.txt` or at `/sitemap.xml` (on by default) |
 | Respect robots.txt | Skip pages the site's `robots.txt` disallows and wait at least its `Crawl-delay` between requests (on by default) |
 | Request Delay | Milliseconds to wait before each request (for rate-limited sites) |
@@ -95,7 +97,7 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 
 ### URL filter patterns
 
-Enter one pattern per line. Patterns are matched against the page's path and query string, ignoring case.
+Enter one pattern per line. Patterns are matched against the page's path, ignoring case. Query strings are dropped before pages are compared, so they can't be matched.
 
 | Pattern | Matches |
 |---|---|

@@ -69,3 +69,20 @@ describe('urlToFilenameDeduped', () => {
     expect(second).toBe('about-2.png');
   });
 });
+
+describe('host-prefixed filenames', () => {
+  it('prefixes the host when asked', () => {
+    expect(urlToFilename('https://docs.example.com/guide/intro', true)).toBe('docs.example.com-guide-intro');
+    expect(urlToFilename('https://Example.com/', true)).toBe('example.com-index');
+  });
+
+  it('makes a port safe for filenames', () => {
+    expect(urlToFilename('http://docs.localhost:8765/about', true)).toBe('docs.localhost_8765-about');
+  });
+
+  it('keeps the same path on two hosts apart', () => {
+    const used = new Set<string>();
+    expect(urlToFilenameDeduped('https://example.com/about', used, true)).toBe('example.com-about.png');
+    expect(urlToFilenameDeduped('https://blog.example.com/about', used, true)).toBe('blog.example.com-about.png');
+  });
+});

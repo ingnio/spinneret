@@ -53,6 +53,16 @@ export async function takeScreenshots(
   const requestDelayMs = Math.max(0, cmd.requestDelayMs ?? 0);
   const maxRetries = Math.max(0, cmd.maxRetries ?? 0);
   const allSavedFiles: string[] = [];
+  // When the run spans several hosts (subdomains), put the host in each filename
+  const hosts = new Set<string>();
+  for (const url of cmd.urls) {
+    try {
+      hosts.add(new URL(url).host);
+    } catch {
+      // Unparseable URLs fail later, at navigation
+    }
+  }
+  const multiHost = hosts.size > 1;
   const hideSelectors = resolveHideSelectors(cmd.hideCookieBanners, cmd.hideSelectors);
 
   // Outer loop: viewports — minimizes viewport switching
@@ -114,14 +124,14 @@ export async function takeScreenshots(
           const chunks = Math.ceil(imgHeight / chunkHeight);
 
           if (chunks <= 1) {
-            const filename = urlToFilenameDeduped(url, usedNames);
+            const filename = urlToFilenameDeduped(url, usedNames, multiHost);
             const outputPath = posix.join(vpOutputDir, filename);
             await deps.writeFile(outputPath, fullBuffer);
             allSavedFiles.push(outputPath);
 
             emit(serializeResponse({ ...progressBase, status: 'done', file: filename }));
           } else {
-            const baseFilename = urlToFilenameDeduped(url, usedNames);
+            const baseFilename = urlToFilenameDeduped(url, usedNames, multiHost);
             const baseName = baseFilename.replace(/\.png$/, '');
             const files: string[] = [];
             for (let i = 0; i < chunks; i++) {
@@ -139,7 +149,7 @@ export async function takeScreenshots(
             emit(serializeResponse({ ...progressBase, status: 'done', file: files.join(', ') }));
           }
         } else {
-          const filename = urlToFilenameDeduped(url, usedNames);
+          const filename = urlToFilenameDeduped(url, usedNames, multiHost);
           const outputPath = posix.join(vpOutputDir, filename);
           await deps.writeFile(outputPath, fullBuffer);
           allSavedFiles.push(outputPath);

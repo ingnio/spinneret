@@ -286,4 +286,22 @@ describe('takeScreenshots', () => {
       expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
     });
   });
+
+  it('puts the host in filenames only when the run spans several hosts', async () => {
+    const run = async (urls: string[]) => {
+      const emitted: any[] = [];
+      await takeScreenshots(
+        { id: 'req-h', type: 'screenshot', urls, outputDir: '/tmp/output', cookies: [] },
+        (json) => emitted.push(JSON.parse(json)),
+        makeDeps(),
+      );
+      return emitted.filter((m) => m.type === 'screenshot-progress').map((m) => m.file);
+    };
+
+    expect(await run(['https://example.com/about', 'https://example.com/team'])).toEqual(['about.png', 'team.png']);
+    expect(await run(['https://example.com/about', 'https://blog.example.com/about'])).toEqual([
+      'example.com-about.png',
+      'blog.example.com-about.png',
+    ]);
+  });
 });

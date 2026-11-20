@@ -549,4 +549,73 @@ describe('crawl', () => {
       expect(complete.patternSkipped).toBe(0);
     });
   });
+
+  describe('subdomains', () => {
+    const pages = () => ({
+      'https://example.com/': mockPage([
+        'https://blog.example.com/',
+        'https://docs.example.com/guide',
+        'https://other.test/',
+      ]),
+      'https://blog.example.com/': mockPage(['https://blog.example.com/post', 'https://blog.example.com/drafts/x']),
+      'https://blog.example.com/post': mockPage([]),
+      'https://blog.example.com/drafts/x': mockPage([]),
+      'https://docs.example.com/guide': mockPage([]),
+    });
+    const baseCmd: CrawlCommand = {
+      id: 'req-1',
+      type: 'crawl',
+      url: 'https://example.com/',
+      maxDepth: null,
+      maxPages: 500,
+      concurrency: 5,
+      cookies: [],
+    };
+    const run = async (cmd: CrawlCommand, robotsByOrigin: Record<string, string> = {}) => {
+      const fetchRobots = vi.fn().mockImplementation(async (origin: string) => robotsByOrigin[origin] ?? null);
+      const emitted: any[] = [];
+      await crawl(cmd, (json) => emitted.push(JSON.parse(json)), { ...makeDeps(pages()), fetchRobots });
+      return {
+        urls: emitted.filter((m) => m.type === 'page-discovered').map((m) => m.url).sort(),
+        complete: emitted.find((m) => m.type === 'crawl-complete'),
+        fetchRobots,
+      };
+    };
+
+    it('stays on the start host by default', async () => {
+      const { urls } = await run(baseCmd);
+      expect(urls).toEqual(['https://example.com/']);
+    });
+
+    it('follows links onto subdomains when enabled, but not other sites', async () => {
+      const { urls } = await run({ ...baseCmd, includeSubdomains: true });
+      expect(urls).toEqual([
+        'https://blog.example.com/',
+        'https://blog.example.com/drafts/x',
+        'https://blog.example.com/post',
+        'https://docs.example.com/guide',
+        'https://example.com/',
+      ]);
+    });
+
+    it('applies each subdomain\'s own robots.txt, fetched once per host', async () => {
+      const { urls, complete, fetchRobots } = await run(
+        { ...baseCmd, includeSubdomains: true, respectRobots: true },
+        {
+          'https://example.com': 'User-agent: *\nDisallow:',
+          'https://blog.example.com': 'User-agent: *\nDisallow: /drafts/',
+          'https://docs.example.com': 'User-agent: *\nDisallow: /',
+        },
+      );
+
+      expect(urls).toEqual([
+        'https://blog.example.com/',
+        'https://blog.example.com/post',
+        'https://example.com/',
+      ]);
+      expect(complete.robotsSkipped).toBe(2);
+      const origins = fetchRobots.mock.calls.map((call) => call[0]).sort();
+      expect(origins).toEqual(['https://blog.example.com', 'https://docs.example.com', 'https://example.com']);
+    });
+  });
 });

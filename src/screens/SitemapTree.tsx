@@ -1,15 +1,8 @@
 import { CheckSquare, Square, StopCircle, Camera, RotateCcw, FolderOpen } from 'lucide-react';
+import { displayPath } from '../lib/url';
 import { useAppState, useAppDispatch } from '../context/AppContext';
 import { TreeNode } from '../components/TreeNode';
 import { cancelCrawl, startScreenshots, selectOutputDir } from '../lib/tauri';
-
-function urlToPath(url: string): string {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
-}
 
 export function SitemapTree() {
   const state = useAppState();
@@ -96,7 +89,7 @@ export function SitemapTree() {
         {sortedPages.map((page) => (
           <TreeNode
             key={page.url}
-            path={urlToPath(page.url)}
+            path={displayPath(page.url, state.url)}
             status={page.status}
             checked={state.selection.has(page.url)}
             reason={page.reason}

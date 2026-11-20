@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canonicalizeUrl, isSameOrigin, shouldSkipUrl } from '../src/url.js';
+import { canonicalizeUrl, isInScope, isSameOrigin, shouldSkipUrl } from '../src/url.js';
 
 describe('canonicalizeUrl', () => {
   it('returns the URL unchanged when already canonical', () => {
@@ -111,5 +111,46 @@ describe('shouldSkipUrl', () => {
 
   it('skips javascript: links', () => {
     expect(shouldSkipUrl('javascript:void(0)')).toBe(true);
+  });
+});
+
+describe('isInScope', () => {
+  const seed = 'https://example.com/';
+
+  it('matches only the seed origin when subdomains are off', () => {
+    expect(isInScope('https://example.com/about', seed, false)).toBe(true);
+    expect(isInScope('https://blog.example.com/about', seed, false)).toBe(false);
+  });
+
+  it('includes subdomains at any depth when on', () => {
+    expect(isInScope('https://blog.example.com/about', seed, true)).toBe(true);
+    expect(isInScope('https://a.b.example.com/', seed, true)).toBe(true);
+    expect(isInScope('https://example.com/about', seed, true)).toBe(true);
+  });
+
+  it('does not match lookalike or unrelated hosts', () => {
+    expect(isInScope('https://notexample.com/', seed, true)).toBe(false);
+    expect(isInScope('https://example.com.evil.test/', seed, true)).toBe(false);
+    expect(isInScope('https://other.com/', seed, true)).toBe(false);
+  });
+
+  it('ignores a leading www on the seed', () => {
+    const wwwSeed = 'https://www.example.com/';
+    expect(isInScope('https://example.com/', wwwSeed, true)).toBe(true);
+    expect(isInScope('https://docs.example.com/', wwwSeed, true)).toBe(true);
+    expect(isInScope('https://example.com/', wwwSeed, false)).toBe(false);
+  });
+
+  it('does not widen to sibling hosts when the seed is itself a subdomain', () => {
+    const docsSeed = 'https://docs.example.com/';
+    expect(isInScope('https://v2.docs.example.com/', docsSeed, true)).toBe(true);
+    expect(isInScope('https://blog.example.com/', docsSeed, true)).toBe(false);
+    expect(isInScope('https://example.com/', docsSeed, true)).toBe(false);
+  });
+
+  it('requires the same scheme and port', () => {
+    expect(isInScope('http://blog.example.com/', seed, true)).toBe(false);
+    expect(isInScope('https://blog.example.com:8443/', seed, true)).toBe(false);
+    expect(isInScope('http://docs.localhost:8765/', 'http://localhost:8765/', true)).toBe(true);
   });
 });

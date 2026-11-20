@@ -1,8 +1,9 @@
 // Include / exclude URL patterns for narrowing a crawl.
 //
-// A pattern is matched against the URL's path and query string:
+// A pattern is matched against the URL's path (plus the query string, though
+// the crawler strips queries before filtering):
 // - starting with "/" it must match from the start of the path ("/blog/")
-// - otherwise it may match anywhere ("print", "?page=")
+// - otherwise it may match anywhere ("print")
 // - "*" matches any run of characters
 // - a trailing "$" anchors the end ("/*.html$")
 // Matching is case-insensitive.

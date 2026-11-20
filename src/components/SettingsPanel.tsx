@@ -163,6 +163,17 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
           </label>
           <label className="toggle-label">
             <span className="label-text">
+              Include Subdomains
+              <InfoTip text="Also crawl hosts under the start site, such as docs.example.com and blog.example.com when starting from example.com or www.example.com. Each subdomain's robots.txt is checked separately. Other websites are never followed." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.includeSubdomains}
+              onChange={(e) => onChange({ includeSubdomains: e.target.checked })}
+            />
+          </label>
+          <label className="toggle-label">
+            <span className="label-text">
               Use Sitemap
               <InfoTip text="Also crawl the pages listed in the site's sitemap (from robots.txt, or /sitemap.xml). Finds pages that nothing links to. Max Pages still applies." />
             </span>
@@ -215,7 +226,7 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
                 <textarea
                   rows={2}
                   spellCheck={false}
-                  placeholder={'/blog/\n?page='}
+                  placeholder={'/blog/\n/tag/'}
                   value={settings.excludePatterns}
                   onChange={(e) => onChange({ excludePatterns: e.target.value })}
                 />

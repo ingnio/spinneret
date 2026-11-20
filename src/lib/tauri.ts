@@ -15,6 +15,7 @@ export async function startCrawl(
   maxRetries: number,
   respectRobots: boolean,
   useSitemap: boolean,
+  includeSubdomains: boolean,
   includePatterns: string[],
   excludePatterns: string[],
 ): Promise<string> {
@@ -32,6 +33,7 @@ export async function startCrawl(
     maxRetries,
     respectRobots,
     useSitemap,
+    includeSubdomains,
     includePatterns,
     excludePatterns,
   });

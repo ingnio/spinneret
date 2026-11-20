@@ -34,6 +34,8 @@ export interface CrawlCommand {
   respectRobots?: boolean;
   /** Also crawl pages listed in the site's sitemaps. Defaults to off when omitted. */
   useSitemap?: boolean;
+  /** Also crawl hosts under the start URL's host (docs.example.com from example.com). */
+  includeSubdomains?: boolean;
   /** When set, only pages matching one of these patterns are kept (the start URL always is). */
   includePatterns?: string[];
   /** Pages matching any of these patterns are left out. */

@@ -1,4 +1,5 @@
 import { StopCircle, RefreshCw, RotateCcw, FolderOpen } from 'lucide-react';
+import { displayPath } from '../lib/url';
 import { useAppState, useAppDispatch } from '../context/AppContext';
 import { cancelScreenshots, startScreenshots } from '../lib/tauri';
 
@@ -6,14 +7,6 @@ function parseKey(key: string): { url: string; viewport?: number } {
   const sep = key.indexOf('::');
   if (sep === -1) return { url: key };
   return { url: key.slice(0, sep), viewport: Number(key.slice(sep + 2)) };
-}
-
-function urlToPath(url: string): string {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
 }
 
 function formatChunkFiles(file: string): string {
@@ -92,7 +85,7 @@ export function ScreenshotProgress() {
           return (
           <div key={key} className={`screenshot-item status-${progress.status}`}>
             <span className="screenshot-path">
-              {urlToPath(url)}
+              {displayPath(url, state.url)}
               {viewport && <span className="viewport-label">{viewport}px</span>}
             </span>
             <span className={`badge badge-${progress.status}`}>{progress.status}</span>

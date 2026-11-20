@@ -47,6 +47,8 @@ pub enum SidecarCommand {
         respect_robots: bool,
         #[serde(rename = "useSitemap")]
         use_sitemap: bool,
+        #[serde(rename = "includeSubdomains")]
+        include_subdomains: bool,
         #[serde(rename = "includePatterns")]
         include_patterns: Vec<String>,
         #[serde(rename = "excludePatterns")]

@@ -1,4 +1,4 @@
-import { canonicalizeUrl, isSameOrigin, shouldSkipUrl } from './url.js';
+import { canonicalizeUrl, isInScope, shouldSkipUrl } from './url.js';
 import { serializeResponse, type CrawlCommand } from './protocol.js';
 import { gotoWithRetry } from './retry.js';
 import { ALLOW_ALL, isAllowed, parseRobots, type RobotsRules } from './robots.js';
@@ -45,6 +45,8 @@ export async function crawl(
   let robotsSkipped = 0;
   let patternSkipped = 0;
 
+  const inScope = (url: string) => isInScope(url, seedUrl, cmd.includeSubdomains === true);
+
   // The start URL is always crawled; the patterns decide which of the pages
   // found from it are kept.
   const urlFilter = createUrlFilter(cmd.includePatterns, cmd.excludePatterns);
@@ -85,6 +87,23 @@ export async function crawl(
   }));
   totalDiscovered++;
 
+  // Each host publishes its own robots.txt, so with subdomains in scope the
+  // rules are fetched once per origin, the first time a link points there.
+  const robotsByOrigin = new Map<string, Promise<RobotsRules>>([[origin, Promise.resolve(robots)]]);
+  const robotsFor = (url: string): Promise<RobotsRules> => {
+    if (!cmd.respectRobots || !deps.fetchRobots) return Promise.resolve(ALLOW_ALL);
+    const urlOrigin = new URL(url).origin;
+    let rules = robotsByOrigin.get(urlOrigin);
+    if (!rules) {
+      rules = deps
+        .fetchRobots(urlOrigin)
+        .then((text) => (text === null ? ALLOW_ALL : parseRobots(text)))
+        .catch(() => ALLOW_ALL);
+      robotsByOrigin.set(urlOrigin, rules);
+    }
+    return rules;
+  };
+
   // Honour the site's Crawl-delay when it asks for more than the user's setting
   const requestDelayMs = Math.max(
     0,
@@ -121,14 +140,14 @@ export async function crawl(
       } catch {
         continue;
       }
-      if (!isSameOrigin(canonical, seedUrl) || seen.has(canonical)) continue;
+      if (!inScope(canonical) || seen.has(canonical)) continue;
 
       seen.add(canonical);
       if (!urlFilter.allows(canonical)) {
         patternSkipped++;
         continue;
       }
-      if (!isAllowed(robots, canonical)) {
+      if (!isAllowed(await robotsFor(canonical), canonical)) {
         robotsSkipped++;
         continue;
       }
@@ -239,7 +258,7 @@ export async function crawl(
           continue; // Invalid URL
         }
 
-        if (!isSameOrigin(canonical, seedUrl)) continue;
+        if (!inScope(canonical)) continue;
         if (seen.has(canonical)) continue;
         if (cmd.maxDepth !== null && childDepth > cmd.maxDepth) continue;
 
@@ -249,7 +268,7 @@ export async function crawl(
           continue;
         }
 
-        if (!isAllowed(robots, canonical)) {
+        if (!isAllowed(await robotsFor(canonical), canonical)) {
           seen.add(canonical);
           robotsSkipped++;
           continue;

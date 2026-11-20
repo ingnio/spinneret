@@ -9,15 +9,20 @@ const WINDOWS_RESERVED = new Set([
 
 const MAX_LENGTH = 150;
 
-export function urlToFilename(urlString: string): string {
+/**
+ * `includeHost` prefixes the name with the URL's host. Used when one run
+ * covers several hosts, so /about on two subdomains gets two distinct names.
+ */
+export function urlToFilename(urlString: string, includeHost = false): string {
   const url = new URL(urlString);
+  const prefix = includeHost ? `${url.host.toLowerCase().replace(INVALID_CHARS, '_')}-` : '';
   let pathname = url.pathname;
 
   // Strip leading and trailing slashes
   pathname = pathname.replace(/^\/+|\/+$/g, '');
 
   // Root path → index
-  if (pathname === '') return 'index';
+  if (pathname === '') return `${prefix}index`;
 
   // Decode percent-encoded characters so invalid char replacement works
   try {
@@ -31,6 +36,8 @@ export function urlToFilename(urlString: string): string {
 
   // Replace invalid characters
   name = name.replace(INVALID_CHARS, '_');
+
+  name = prefix + name;
 
   // Truncate
   if (name.length > MAX_LENGTH) {
@@ -53,8 +60,9 @@ export function urlToFilename(urlString: string): string {
 export function urlToFilenameDeduped(
   urlString: string,
   usedNames: Set<string>,
+  includeHost = false,
 ): string {
-  const base = urlToFilename(urlString);
+  const base = urlToFilename(urlString, includeHost);
   let filename = `${base}.png`;
 
   if (!usedNames.has(filename)) {

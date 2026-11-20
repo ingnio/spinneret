@@ -55,6 +55,7 @@ export function UrlInput() {
         state.settings.maxRetries,
         state.settings.respectRobots,
         state.settings.useSitemap,
+        state.settings.includeSubdomains,
         splitPatterns(state.settings.includePatterns),
         splitPatterns(state.settings.excludePatterns),
       );
