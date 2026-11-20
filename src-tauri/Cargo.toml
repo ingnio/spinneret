@@ -2,7 +2,7 @@
 name = "spinneret"
 version = "0.1.0"
 description = "Desktop app for crawling websites and capturing full-page screenshots"
-authors = ["Josh Merth"]
+authors = ["ingnio"]
 license = "MIT"
 repository = "https://github.com/ingnio/spinneret"
 edition = "2021"
