@@ -12,6 +12,7 @@ Output:
       --map-only             Crawl and list the pages found; take no screenshots
       --json                 Print results as JSON on stdout
       --pdf                  Also combine the screenshots into screenshots.pdf
+      --no-report            Don't write the index.html gallery of the run
   -q, --quiet                No progress output on stderr
   -v, --verbose              Show the engine's own log lines
 
@@ -32,6 +33,8 @@ Screenshots:
       --split-height <px>    Split tall pages into chunks of this height
       --screenshot-delay <s> Wait after load before capturing (default: 2)
       --no-scroll            Don't scroll each page before capturing it
+      --video                Also record a video of each page scrolling down
+      --video-speed <speed>  slow, normal or fast (default: normal)
       --hide <selector>      Hide elements matching a CSS selector (repeatable)
       --keep-cookie-banners  Don't hide common cookie banners
 
@@ -112,6 +115,7 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
         'map-only': { type: 'boolean' },
         json: { type: 'boolean' },
         pdf: { type: 'boolean' },
+        'no-report': { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         verbose: { type: 'boolean', short: 'v' },
         'max-depth': { type: 'string' },
@@ -128,6 +132,8 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
         'split-height': { type: 'string' },
         'screenshot-delay': { type: 'string' },
         'no-scroll': { type: 'boolean' },
+        video: { type: 'boolean' },
+        'video-speed': { type: 'string' },
         hide: { type: 'string', multiple: true },
         'keep-cookie-banners': { type: 'boolean' },
         cookie: { type: 'string', multiple: true },
@@ -168,8 +174,16 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
   }
 
   if (values.quiet && values.verbose) throw new UsageError('--quiet and --verbose cannot be combined');
-  if (values['map-only'] && (values.out || values.pdf)) {
-    throw new UsageError('--map-only takes no screenshots, so --out and --pdf do not apply');
+  if (values['map-only'] && (values.out || values.pdf || values['no-report'] || values.video)) {
+    throw new UsageError('--map-only takes no screenshots, so --out, --pdf, --video and --no-report do not apply');
+  }
+
+  const videoSpeed = values['video-speed'] ?? 'normal';
+  if (videoSpeed !== 'slow' && videoSpeed !== 'normal' && videoSpeed !== 'fast') {
+    throw new UsageError(`--video-speed must be slow, normal or fast, got "${videoSpeed}"`);
+  }
+  if (values['video-speed'] !== undefined && !values.video) {
+    throw new UsageError('--video-speed only applies together with --video');
   }
 
   const viewports = values.viewport
@@ -230,10 +244,13 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
       screenshotDelay,
       viewports,
       exportPdf: Boolean(values.pdf),
+      htmlReport: !values['no-report'],
       headless,
       requestDelayMs,
       maxRetries,
       scrollBeforeCapture: !values['no-scroll'],
+      scrollVideo: Boolean(values.video),
+      scrollVideoSpeed: videoSpeed,
       hideCookieBanners: !values['keep-cookie-banners'],
       hideSelectors: values.hide ?? [],
     },

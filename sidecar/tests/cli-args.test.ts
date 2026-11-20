@@ -27,7 +27,10 @@ describe('parseCliArgs', () => {
       chunkHeight: null,
       screenshotDelay: 2,
       exportPdf: false,
+      htmlReport: true,
       scrollBeforeCapture: true,
+      scrollVideo: false,
+      scrollVideoSpeed: 'normal',
       hideCookieBanners: true,
       hideSelectors: [],
     });
@@ -43,7 +46,7 @@ describe('parseCliArgs', () => {
       '--include', '/docs/', '--include', '/api/', '--exclude', 'print',
       '--subdomains', '--no-sitemap', '--ignore-robots',
       '--viewport', '1280, 375', '--split-height', '2000', '--screenshot-delay', '0.5',
-      '--hide', '#chat', '--hide', '.popup, .modal', '--keep-cookie-banners', '--no-scroll',
+      '--hide', '#chat', '--hide', '.popup, .modal', '--keep-cookie-banners', '--no-scroll', '--no-report', '--video', '--video-speed', 'slow',
     ]);
 
     expect(opts.outDir).toBe('shots');
@@ -66,10 +69,13 @@ describe('parseCliArgs', () => {
       chunkHeight: 2000,
       screenshotDelay: 0.5,
       exportPdf: true,
+      htmlReport: false,
       headless: false,
       requestDelayMs: 250,
       maxRetries: 0,
       scrollBeforeCapture: false,
+      scrollVideo: true,
+      scrollVideoSpeed: 'slow',
       hideCookieBanners: false,
       hideSelectors: ['#chat', '.popup, .modal'],
     });
@@ -115,6 +121,8 @@ describe('parseCliArgs', () => {
     [['https://example.com', '--screenshot-delay', '-1'], /--screenshot-delay/],
     [['https://example.com', '--cookie', 'novalue'], /name=value/],
     [['https://example.com', '--map-only', '--pdf'], /--map-only/],
+    [['https://example.com', '--video', '--video-speed', 'warp'], /--video-speed/],
+    [['https://example.com', '--video-speed', 'fast'], /together with --video/],
     [['https://example.com', '-q', '-v'], /cannot be combined/],
     [['https://example.com', '--bogus'], /bogus/],
   ])('rejects %j', (args, message) => {

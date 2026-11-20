@@ -433,4 +433,159 @@ describe('takeScreenshots', () => {
       expect(write).not.toHaveBeenCalled();
     });
   });
+
+  describe('HTML report', () => {
+    const run = async (cmd: Partial<ScreenshotCommand>, failUrls: string[] = []) => {
+      const deps = makeDeps({ failUrls: new Set(failUrls) });
+      deps.manifest = { read: vi.fn().mockResolvedValue(null), write: vi.fn().mockResolvedValue(undefined) };
+      deps.writeReport = vi.fn().mockResolvedValue('index.html');
+      const emitted: any[] = [];
+      await takeScreenshots(
+        { id: 'req-r', type: 'screenshot', urls: ['https://example.com/'], outputDir: '/tmp/output', cookies: [], ...cmd },
+        (json) => emitted.push(JSON.parse(json)),
+        deps,
+      );
+      return { deps, emitted, types: emitted.map((m) => m.type) };
+    };
+
+    it('writes the report after the screenshots and announces it', async () => {
+      const { deps, emitted, types } = await run({ htmlReport: true });
+
+      expect(deps.writeReport).toHaveBeenCalledTimes(1);
+      const [dir, manifest, opts] = (deps.writeReport as any).mock.calls[0];
+      expect(dir).toBe('/tmp/output');
+      expect(manifest.entries).toEqual([{ url: 'https://example.com/', viewport: 1280, files: ['index.png'] }]);
+      expect(opts).toEqual({ pdfFile: null });
+      expect(emitted.find((m) => m.type === 'screenshot-report')).toMatchObject({ file: 'index.html' });
+      expect(types.indexOf('screenshot-report')).toBeLessThan(types.indexOf('screenshot-complete'));
+    });
+
+    it('is skipped unless asked for, and when nothing was captured', async () => {
+      const off = await run({});
+      expect(off.deps.writeReport).not.toHaveBeenCalled();
+
+      const allFailed = await run({ htmlReport: true }, ['https://example.com/']);
+      expect(allFailed.deps.writeReport).not.toHaveBeenCalled();
+      expect(allFailed.types).toContain('screenshot-complete');
+    });
+
+    it('passes failures along and survives a report error', async () => {
+      const deps = makeDeps({ failUrls: new Set(['https://example.com/broken']) });
+      deps.writeReport = vi.fn().mockRejectedValue(new Error('disk full'));
+      const emitted: any[] = [];
+      await takeScreenshots(
+        {
+          id: 'req-r',
+          type: 'screenshot',
+          urls: ['https://example.com/', 'https://example.com/broken'],
+          outputDir: '/tmp/output',
+          cookies: [],
+          htmlReport: true,
+        },
+        (json) => emitted.push(JSON.parse(json)),
+        deps,
+      );
+
+      const manifest = (deps.writeReport as any).mock.calls[0][1];
+      expect(manifest.failed).toEqual([{ url: 'https://example.com/broken', viewport: 1280, error: 'Navigation timeout' }]);
+      expect(emitted.some((m) => m.type === 'screenshot-report')).toBe(false);
+      expect(emitted.at(-1).type).toBe('screenshot-complete');
+    });
+  });
+
+  describe('scroll video', () => {
+    const run = async (cmd: Partial<ScreenshotCommand>, opts: { failUrls?: string[]; noScreencast?: boolean; glideFails?: boolean } = {}) => {
+      const calls: string[] = [];
+      const starts: any[] = [];
+      const glides: any[] = [];
+      const deps = makeDeps({ failUrls: new Set(opts.failUrls ?? []) });
+      const failUrls = new Set(opts.failUrls ?? []);
+      deps.manifest = { read: vi.fn().mockResolvedValue(null), write: vi.fn().mockResolvedValue(undefined) };
+      deps.newPage = vi.fn().mockImplementation(async () => ({
+        setViewportSize: vi.fn().mockResolvedValue(undefined),
+        goto: vi.fn().mockImplementation(async (url: string) => {
+          if (failUrls.has(url)) throw new Error('Navigation timeout');
+          return { status: () => 200 };
+        }),
+        evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: unknown) => {
+          calls.push(fn.name);
+          if (fn.name === 'glideDownPage') {
+            glides.push(arg);
+            if (opts.glideFails) throw new Error('page crashed');
+          }
+          return undefined;
+        }),
+        screenshot: vi.fn().mockImplementation(async () => {
+          calls.push('screenshot');
+          return Buffer.from('fake-png');
+        }),
+        ...(opts.noScreencast
+          ? {}
+          : {
+              screencast: {
+                start: vi.fn().mockImplementation(async (o: unknown) => {
+                  calls.push('record-start');
+                  starts.push(o);
+                }),
+                stop: vi.fn().mockImplementation(async () => {
+                  calls.push('record-stop');
+                }),
+              },
+            }),
+        close: vi.fn().mockResolvedValue(undefined),
+      }));
+      const emitted: any[] = [];
+      await takeScreenshots(
+        { id: 'req-v', type: 'screenshot', urls: ['https://example.com/about'], outputDir: '/tmp/output', cookies: [], ...cmd },
+        (json) => emitted.push(JSON.parse(json)),
+        deps,
+      );
+      const written = (deps.manifest!.write as any).mock.calls[0]?.[1];
+      return { calls, starts, glides, emitted, deps, manifest: written ? JSON.parse(written) : null };
+    };
+
+    it('records after the screenshot, on a second visit, and lists the video in the manifest', async () => {
+      const { calls, starts, glides, emitted, deps, manifest } = await run({ scrollVideo: true });
+
+      expect(calls).toEqual(['screenshot', 'record-start', 'glideDownPage', 'record-stop']);
+      expect(deps.newPage).toHaveBeenCalledTimes(2);
+      expect(starts[0]).toEqual({ path: '/tmp/output/about.webm', size: { width: 1280, height: 800 } });
+      expect(glides[0]).toMatchObject({ pxPerSecond: 500 });
+      expect(emitted.find((m) => m.type === 'screenshot-video')).toMatchObject({ status: 'done', file: 'about.webm' });
+      expect(manifest.entries).toEqual([
+        { url: 'https://example.com/about', viewport: 1280, files: ['about.png'], video: 'about.webm' },
+      ]);
+    });
+
+    it('uses the chosen speed and a folder per viewport', async () => {
+      const { starts, glides, manifest } = await run({ scrollVideo: true, scrollVideoSpeed: 'fast', viewports: [1280, 375] });
+
+      expect(glides.map((g) => g.pxPerSecond)).toEqual([1000, 1000]);
+      expect(starts.map((s) => s.path)).toEqual(['/tmp/output/1280/about.webm', '/tmp/output/375/about.webm']);
+      expect(starts[1].size).toEqual({ width: 375, height: 800 });
+      expect(manifest.entries.map((e: any) => e.video)).toEqual(['1280/about.webm', '375/about.webm']);
+    });
+
+    it('records nothing unless asked, or when the screenshot failed', async () => {
+      const off = await run({});
+      expect(off.calls).toEqual(['screenshot']);
+      expect(off.manifest.entries[0].video).toBeUndefined();
+
+      const failed = await run({ scrollVideo: true }, { failUrls: ['https://example.com/about'] });
+      expect(failed.calls).toEqual([]);
+      expect(failed.emitted.some((m) => m.type === 'screenshot-video')).toBe(false);
+    });
+
+    it('reports a failed video without losing the screenshot, and always stops recording', async () => {
+      const crashed = await run({ scrollVideo: true }, { glideFails: true });
+      expect(crashed.calls).toEqual(['screenshot', 'record-start', 'glideDownPage', 'record-stop']);
+      expect(crashed.emitted.find((m) => m.type === 'screenshot-video')).toMatchObject({ status: 'failed', error: 'page crashed' });
+      expect(crashed.emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
+      expect(crashed.manifest.entries[0].video).toBeUndefined();
+
+      const unsupported = await run({ scrollVideo: true }, { noScreencast: true });
+      expect(unsupported.emitted.find((m) => m.type === 'screenshot-video').status).toBe('failed');
+      expect(unsupported.emitted.at(-1).type).toBe('screenshot-complete');
+    });
+  });
 });

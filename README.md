@@ -24,6 +24,8 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
 - **Rate Limiting** — Configurable request delay and auto-capped concurrency for rate-limited servers
 - **Retry with Backoff** — Automatic retry on 403/429/5xx errors with exponential backoff
+- **Scroll Video** — Optionally record each page gliding from top to bottom, to show motion a screenshot can't
+- **HTML Report** — Every run gets a browsable gallery of its screenshots, with previews and a URL filter
 - **Visual Diff** — Compare two captures of a site and get a report of what changed
 - **Command Line** — Run crawls and captures from scripts, with JSON output
 - **Headed Mode** — Watch the browser navigate in real time for debugging
@@ -94,9 +96,11 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Split Height | Split tall screenshots into chunks of this pixel height |
 | Screenshot Delay | Seconds to wait after page load before capturing |
 | Scroll Before Capture | Scroll each page top to bottom before capturing, so lazy-loaded content is included (on by default) |
+| Scroll Video | Also record a `.webm` video of each page scrolling from top to bottom at a steady speed (off by default; slow, normal or fast) |
 | Hide Elements | Hide common cookie banners before capture, and any elements matching your own CSS selectors (one per line) |
 | Viewports | Capture at desktop (1280), tablet (768), and/or mobile (375) widths |
 | Export PDF | Auto-generate a PDF of all screenshots |
+| HTML Report | Write `index.html` into the output folder: a gallery of the run with previews, a URL filter and links to the full screenshots (on by default) |
 | Show Browser | Run Chromium visibly for debugging |
 | Login | Auto-fill username/password on a login page before crawling |
 | Cookies | Inject custom session cookies |

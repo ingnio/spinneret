@@ -62,6 +62,10 @@ export function useTauriEvents() {
           dispatch({ type: 'SCREENSHOT_COMPLETE' });
           break;
 
+        case 'screenshot-report':
+          dispatch({ type: 'SCREENSHOT_REPORT', file: msg.file as string });
+          break;
+
         case 'screenshot-pdf':
           dispatch({
             type: 'SCREENSHOT_PDF',

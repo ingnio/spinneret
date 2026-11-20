@@ -68,3 +68,49 @@ export async function scrollThroughPage(opts: ScrollOptions): Promise<{ height: 
 
   return { height: scroller.scrollHeight, steps };
 }
+
+export type ScrollVideoSpeed = 'slow' | 'normal' | 'fast';
+
+/** Glide speeds in CSS pixels per second. */
+export const GLIDE_SPEEDS: Record<ScrollVideoSpeed, number> = { slow: 250, normal: 500, fast: 1000 };
+
+export interface GlideOptions {
+  pxPerSecond: number;
+  /** Pause at the top before moving and at the bottom before stopping. */
+  holdMs: number;
+  /** Stop gliding after this long, however much page is left. */
+  maxDurationMs: number;
+  /** Don't glide past this height. Guards against infinite-scroll feeds. */
+  maxHeightPx: number;
+}
+
+export const DEFAULT_GLIDE_OPTIONS: Omit<GlideOptions, 'pxPerSecond'> = {
+  holdMs: 800,
+  maxDurationMs: 120_000,
+  maxHeightPx: 60_000,
+};
+
+/**
+ * Runs in the page while it is being recorded. Scrolls from the top to the
+ * bottom at a constant speed, one step per animation frame, holding briefly
+ * at each end. Self-contained for the same reason as scrollThroughPage.
+ */
+export async function glideDownPage(opts: GlideOptions): Promise<{ height: number; durationMs: number }> {
+  const scroller = document.scrollingElement ?? document.documentElement;
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  await new Promise((resolve) => setTimeout(resolve, opts.holdMs));
+
+  const started = performance.now();
+  for (;;) {
+    const elapsed = performance.now() - started;
+    // Re-read the height each frame: lazy content makes pages grow mid-glide
+    const bottom = Math.max(0, Math.min(scroller.scrollHeight, opts.maxHeightPx) - window.innerHeight);
+    const target = Math.min((elapsed / 1000) * opts.pxPerSecond, bottom);
+    window.scrollTo({ top: target, behavior: 'instant' });
+    if (target >= bottom || elapsed >= opts.maxDurationMs) break;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, opts.holdMs));
+  return { height: scroller.scrollHeight, durationMs: performance.now() - started };
+}

@@ -380,6 +380,24 @@ button {
   text-align: right;
 }
 
+.settings-content select {
+  width: 88px;
+  padding: 0.4375rem 0.5rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  outline: none;
+  transition: border-color var(--transition-default), box-shadow var(--transition-default);
+}
+
+.settings-content select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+
 .settings-content input[type="number"]:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-dim);

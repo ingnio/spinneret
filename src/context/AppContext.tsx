@@ -25,6 +25,9 @@ export interface Settings {
   screenshotDelay: number;
   viewports: number[];
   exportPdf: boolean;
+  htmlReport: boolean;
+  scrollVideo: boolean;
+  scrollVideoSpeed: 'slow' | 'normal' | 'fast';
   headless: boolean;
   loginUrl: string;
   loginUsername: string;
@@ -63,6 +66,8 @@ export interface AppState {
   pdfStatus: 'idle' | 'generating' | 'done' | 'failed';
   pdfFile: string;
   pdfError: string;
+  /** Filename of the run's HTML report inside the output folder, once written. */
+  reportFile: string;
   outputDir: string;
   lastError: string;
 }
@@ -76,6 +81,9 @@ export const defaultSettings: Settings = {
   screenshotDelay: 2,
   viewports: [1280],
   exportPdf: false,
+  htmlReport: true,
+  scrollVideo: false,
+  scrollVideoSpeed: 'normal',
   headless: true,
   loginUrl: '',
   loginUsername: '',
@@ -107,6 +115,7 @@ export const initialState: AppState = {
   pdfStatus: 'idle',
   pdfFile: '',
   pdfError: '',
+  reportFile: '',
   outputDir: '',
   lastError: '',
 };
@@ -128,6 +137,7 @@ export type Action =
   | { type: 'SCREENSHOT_PROGRESS'; url: string; viewport?: number; status: 'done' | 'failed'; file?: string; error?: string }
   | { type: 'SCREENSHOT_COMPLETE' }
   | { type: 'SCREENSHOT_PDF'; status: 'generating' | 'done' | 'failed'; file?: string; error?: string }
+  | { type: 'SCREENSHOT_REPORT'; file: string }
   | { type: 'RETRY_FAILED' }
   | { type: 'SIDECAR_ERROR'; error: string }
   | { type: 'RESET' };
@@ -224,7 +234,7 @@ export function appReducer(state: AppState, action: Action): AppState {
           progress.set(key, { status: 'pending' });
         }
       }
-      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '' };
+      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '', reportFile: '' };
     }
 
     case 'SCREENSHOT_PROGRESS': {
@@ -241,6 +251,9 @@ export function appReducer(state: AppState, action: Action): AppState {
     case 'SCREENSHOT_COMPLETE':
       return { ...state, screenshotStatus: 'complete' };
 
+    case 'SCREENSHOT_REPORT':
+      return { ...state, reportFile: action.file };
+
     case 'SCREENSHOT_PDF':
       return {
         ...state,
@@ -256,7 +269,7 @@ export function appReducer(state: AppState, action: Action): AppState {
           progress.set(url, { status: 'pending' });
         }
       }
-      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '' };
+      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '', reportFile: '' };
     }
 
     case 'SIDECAR_ERROR':

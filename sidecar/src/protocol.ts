@@ -55,6 +55,12 @@ export interface ScreenshotCommand {
   headless?: boolean;
   requestDelayMs?: number;
   maxRetries?: number;
+  /** Also record a video of each page scrolling from top to bottom. */
+  scrollVideo?: boolean;
+  /** How fast the recorded scroll moves. Defaults to normal. */
+  scrollVideoSpeed?: 'slow' | 'normal' | 'fast';
+  /** Write an index.html gallery of the run into the output folder. */
+  htmlReport?: boolean;
   /** Scroll each page top to bottom first so lazy-loaded content is present. */
   scrollBeforeCapture?: boolean;
   /** Hide the consent banners of common cookie tools before capturing. */
@@ -133,6 +139,24 @@ export interface ScreenshotPdfResponse {
   error?: string;
 }
 
+export interface ScreenshotVideoResponse {
+  id: string;
+  type: 'screenshot-video';
+  url: string;
+  viewport?: number;
+  status: 'done' | 'failed';
+  /** The video's filename within its viewport folder. */
+  file?: string;
+  error?: string;
+}
+
+export interface ScreenshotReportResponse {
+  id: string;
+  type: 'screenshot-report';
+  /** The report's filename, relative to the output folder. */
+  file: string;
+}
+
 export interface ErrorResponse {
   id: string;
   type: 'error';
@@ -147,6 +171,8 @@ export type Response =
   | ScreenshotProgressResponse
   | ScreenshotCompleteResponse
   | ScreenshotPdfResponse
+  | ScreenshotVideoResponse
+  | ScreenshotReportResponse
   | ErrorResponse;
 
 // --- Parsing & Serialization ---

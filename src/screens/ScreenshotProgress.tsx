@@ -1,4 +1,4 @@
-import { StopCircle, RefreshCw, RotateCcw, FolderOpen } from 'lucide-react';
+import { StopCircle, RefreshCw, RotateCcw, FolderOpen, LayoutGrid } from 'lucide-react';
 import { displayPath } from '../lib/url';
 import { useAppState, useAppDispatch } from '../context/AppContext';
 import { cancelScreenshots, startScreenshots } from '../lib/tauri';
@@ -60,6 +60,18 @@ export function ScreenshotProgress() {
     }
   };
 
+  // The report is a file in the output folder; the same command that opens a
+  // folder opens a file in its default app, here the browser.
+  const handleOpenReport = async () => {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const separator = state.outputDir.includes('\\') ? '\\' : '/';
+      await invoke('open_folder', { path: `${state.outputDir.replace(/[\\/]+$/, '')}${separator}${state.reportFile}` });
+    } catch (err) {
+      console.error('Failed to open report:', err);
+    }
+  };
+
   return (
     <div className="screen screenshot-screen">
       <div className="sitemap-header">
@@ -116,9 +128,14 @@ export function ScreenshotProgress() {
             <button onClick={() => dispatch({ type: 'RESET' })} type="button" className="secondary-btn">
               <RotateCcw size={14} /> New Crawl
             </button>
-            <button onClick={handleOpenFolder} type="button" className="primary-btn">
+            <button onClick={handleOpenFolder} type="button" className={state.reportFile ? 'secondary-btn' : 'primary-btn'}>
               <FolderOpen size={14} /> Open Output Folder
             </button>
+            {state.reportFile && (
+              <button onClick={handleOpenReport} type="button" className="primary-btn">
+                <LayoutGrid size={14} /> Open Report
+              </button>
+            )}
           </div>
         </div>
       )}

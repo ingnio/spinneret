@@ -72,6 +72,12 @@ pub enum SidecarCommand {
         request_delay_ms: u32,
         #[serde(rename = "maxRetries")]
         max_retries: u32,
+        #[serde(rename = "scrollVideo")]
+        scroll_video: bool,
+        #[serde(rename = "scrollVideoSpeed")]
+        scroll_video_speed: String,
+        #[serde(rename = "htmlReport")]
+        html_report: bool,
         #[serde(rename = "scrollBeforeCapture")]
         scroll_before_capture: bool,
         #[serde(rename = "hideCookieBanners")]
@@ -135,6 +141,18 @@ pub enum SidecarResponse {
         status: String,
         file: Option<String>,
         error: Option<String>,
+    },
+    ScreenshotVideo {
+        id: String,
+        url: String,
+        viewport: Option<u32>,
+        status: String,
+        file: Option<String>,
+        error: Option<String>,
+    },
+    ScreenshotReport {
+        id: String,
+        file: String,
     },
     Error {
         id: String,

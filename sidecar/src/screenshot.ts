@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { serializeResponse, type ScreenshotCommand } from './protocol.js';
-import { urlToFilenameDeduped } from './filename.js';
+import { urlToFilename, urlToFilenameDeduped } from './filename.js';
 import { gotoWithRetry, type GotoLikePage } from './retry.js';
 import { hideElementsInPage, resolveHideSelectors } from './hide.js';
-import { DEFAULT_SCROLL_OPTIONS, scrollThroughPage } from './scroll.js';
-import { MANIFEST_FILENAME, mergeManifest, parseManifest, type ManifestEntry } from './manifest.js';
+import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownPage, scrollThroughPage } from './scroll.js';
+import { MANIFEST_FILENAME, mergeManifest, parseManifest, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -15,6 +15,11 @@ export interface ScreenshotDeps {
     goto: (url: string, opts?: { waitUntil?: string; timeout?: number }) => Promise<any>;
     screenshot: (opts: { path?: string; fullPage: boolean; animations?: 'disabled' | 'allow' }) => Promise<Buffer>;
     evaluate?: <Arg, Result>(fn: (arg: Arg) => Result, arg: Arg) => Promise<Result>;
+    /** Records the page to a video file between start and stop. */
+    screencast?: {
+      start: (opts: { path: string; size: { width: number; height: number } }) => Promise<unknown>;
+      stop: () => Promise<void>;
+    };
     close: () => Promise<void>;
   }>;
   writeFile: (path: string, data: Buffer) => Promise<void>;
@@ -31,6 +36,11 @@ export interface ScreenshotDeps {
     read: (path: string) => Promise<string | null>;
     write: (path: string, text: string) => Promise<void>;
   };
+  /**
+   * Writes the run's HTML report and returns its filename, relative to the
+   * run folder. When absent no report is written.
+   */
+  writeReport?: (outputDir: string, manifest: Manifest, opts: { pdfFile: string | null }) => Promise<string>;
 }
 
 const DEFAULT_VIEWPORT_WIDTH = 1280;
@@ -76,9 +86,10 @@ export async function takeScreenshots(
 
   // Which files each page produced, for manifest.json
   const manifestEntries: ManifestEntry[] = [];
+  const manifestFailures: ManifestFailure[] = [];
+  const folderPrefix = (dir: string) => (dir === cmd.outputDir ? '' : `${posix.basename(dir)}/`);
   const recordFiles = (url: string, viewport: number, dir: string, filenames: string[]) => {
-    const prefix = dir === cmd.outputDir ? '' : `${posix.basename(dir)}/`;
-    manifestEntries.push({ url, viewport, files: filenames.map((name) => prefix + name) });
+    manifestEntries.push({ url, viewport, files: filenames.map((name) => folderPrefix(dir) + name) });
   };
   const hideSelectors = resolveHideSelectors(cmd.hideCookieBanners, cmd.hideSelectors);
 
@@ -196,33 +207,104 @@ export async function takeScreenshots(
           url,
         };
         if (multiViewport) progressBase.viewport = vpWidth;
+        const error = err instanceof Error ? err.message : String(err);
+        manifestFailures.push({ url, viewport: vpWidth, error });
         emit(serializeResponse({
           ...progressBase,
           status: 'failed',
-          error: err instanceof Error ? err.message : String(err),
+          error,
         }));
       } finally {
         await page.close();
+      }
+
+      // Scroll video: a second visit, so the page's own animations and lazy
+      // loading play as they would for a visitor. Skipped for pages whose
+      // screenshot failed, and never allowed to fail the run.
+      const captured = manifestEntries.at(-1);
+      if (cmd.scrollVideo && !signal?.aborted && captured?.url === url && captured.viewport === vpWidth) {
+        const videoBase: { id: string; type: 'screenshot-video'; url: string; viewport?: number } = {
+          id: cmd.id,
+          type: 'screenshot-video',
+          url,
+        };
+        if (multiViewport) videoBase.viewport = vpWidth;
+
+        const videoPage = await deps.newPage();
+        try {
+          if (!videoPage.screencast || !videoPage.evaluate) throw new Error('Video recording is not available');
+          await videoPage.setViewportSize({ width: vpWidth, height: VIEWPORT_HEIGHT });
+          const gotoResult = await gotoWithRetry(
+            videoPage as unknown as GotoLikePage,
+            url,
+            { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT },
+            { delayMs: requestDelayMs, maxRetries, signal },
+          );
+          if (!gotoResult.ok) throw new Error(gotoResult.error ?? 'Navigation failed');
+
+          const settleMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
+          if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
+          if (hideSelectors.length > 0) {
+            await videoPage.evaluate(hideElementsInPage, hideSelectors).catch(() => 0);
+          }
+
+          let videoName = `${urlToFilename(url, multiHost)}.webm`;
+          for (let n = 2; usedNames.has(videoName); n++) videoName = `${urlToFilename(url, multiHost)}-${n}.webm`;
+          usedNames.add(videoName);
+
+          await videoPage.screencast.start({
+            path: posix.join(vpOutputDir, videoName),
+            size: { width: vpWidth, height: VIEWPORT_HEIGHT },
+          });
+          try {
+            await videoPage.evaluate(glideDownPage, {
+              ...DEFAULT_GLIDE_OPTIONS,
+              pxPerSecond: GLIDE_SPEEDS[cmd.scrollVideoSpeed ?? 'normal'] ?? GLIDE_SPEEDS.normal,
+            });
+          } finally {
+            await videoPage.screencast.stop();
+          }
+
+          captured.video = folderPrefix(vpOutputDir) + videoName;
+          emit(serializeResponse({ ...videoBase, status: 'done', file: videoName }));
+        } catch (err) {
+          emit(serializeResponse({
+            ...videoBase,
+            status: 'failed',
+            error: err instanceof Error ? err.message : String(err),
+          }));
+        } finally {
+          await videoPage.close();
+        }
       }
     }
   }
 
   // Record what was captured so runs can be compared later. Entries already
   // in the folder are kept, so retrying failed pages adds to the manifest.
-  if (deps.manifest && manifestEntries.length > 0) {
-    try {
-      const manifestPath = posix.join(cmd.outputDir, MANIFEST_FILENAME);
-      const existingText = await deps.manifest.read(manifestPath);
-      const existing = existingText === null ? null : parseManifest(existingText);
-      const manifest = mergeManifest(existing, manifestEntries, new Date().toISOString());
-      await deps.manifest.write(manifestPath, JSON.stringify(manifest, null, 2));
-    } catch {
-      // The screenshots themselves are saved; a missing manifest only
-      // prevents this run from being compared.
+  let manifest: Manifest | null = null;
+  if (manifestEntries.length > 0 || manifestFailures.length > 0) {
+    const capturedAt = new Date().toISOString();
+    manifest = mergeManifest(null, manifestEntries, capturedAt, manifestFailures);
+    if (deps.manifest) {
+      try {
+        const manifestPath = posix.join(cmd.outputDir, MANIFEST_FILENAME);
+        const existingText = await deps.manifest.read(manifestPath);
+        const existing = existingText === null ? null : parseManifest(existingText);
+        manifest = mergeManifest(existing, manifestEntries, capturedAt, manifestFailures);
+        // Nothing captured, now or before: leave no manifest behind
+        if (manifest.entries.length > 0) {
+          await deps.manifest.write(manifestPath, JSON.stringify(manifest, null, 2));
+        }
+      } catch {
+        // The screenshots themselves are saved; a missing manifest only
+        // prevents this run from being compared.
+      }
     }
   }
 
   // PDF export
+  let savedPdf: string | null = null;
   if (cmd.exportPdf && allSavedFiles.length > 0) {
     emit(serializeResponse({ id: cmd.id, type: 'screenshot-pdf', status: 'generating' }));
     try {
@@ -241,6 +323,7 @@ export async function takeScreenshots(
       const pdfPath = posix.join(cmd.outputDir, pdfFilename);
       await deps.writeFile(pdfPath, Buffer.from(pdfBytes));
 
+      savedPdf = pdfFilename;
       emit(serializeResponse({ id: cmd.id, type: 'screenshot-pdf', status: 'done', file: pdfFilename }));
     } catch (err) {
       emit(serializeResponse({
@@ -249,6 +332,16 @@ export async function takeScreenshots(
         status: 'failed',
         error: err instanceof Error ? err.message : String(err),
       }));
+    }
+  }
+
+  // HTML report: written last so it can link the PDF. Never fatal.
+  if (cmd.htmlReport && deps.writeReport && manifest && manifest.entries.length > 0) {
+    try {
+      const file = await deps.writeReport(cmd.outputDir, manifest, { pdfFile: savedPdf });
+      emit(serializeResponse({ id: cmd.id, type: 'screenshot-report', file }));
+    } catch {
+      // The screenshots are saved; only the index page is missing
     }
   }
 

@@ -9,6 +9,14 @@ export interface ManifestEntry {
   viewport: number;
   /** Paths relative to the run folder, using forward slashes. One per chunk. */
   files: string[];
+  /** Scroll video of the page, relative to the run folder, when one was recorded. */
+  video?: string;
+}
+
+export interface ManifestFailure {
+  url: string;
+  viewport: number;
+  error: string;
 }
 
 export interface Manifest {
@@ -16,6 +24,8 @@ export interface Manifest {
   /** ISO timestamp of the most recent capture into this folder. */
   capturedAt: string;
   entries: ManifestEntry[];
+  /** Pages that could not be captured and have not succeeded since. */
+  failed?: ManifestFailure[];
 }
 
 export function entryKey(entry: { url: string; viewport: number }): string {
@@ -41,12 +51,18 @@ export function parseManifest(text: string): Manifest | null {
       typeof e.url === 'string' &&
       typeof e.viewport === 'number' &&
       Array.isArray(e.files) &&
-      e.files.every((f) => typeof f === 'string'),
+      e.files.every((f) => typeof f === 'string') &&
+      (e.video === undefined || typeof e.video === 'string'),
+  );
+  const failed = (Array.isArray(candidate.failed) ? candidate.failed : []).filter(
+    (f): f is ManifestFailure =>
+      typeof f === 'object' && f !== null && typeof f.url === 'string' && typeof f.viewport === 'number' && typeof f.error === 'string',
   );
   return {
     version: 1,
     capturedAt: typeof candidate.capturedAt === 'string' ? candidate.capturedAt : '',
     entries,
+    ...(failed.length > 0 ? { failed } : {}),
   };
 }
 
@@ -54,9 +70,23 @@ export function parseManifest(text: string): Manifest | null {
  * Adds a run's entries to what the folder already holds. A page captured
  * again (for example when failed pages are retried) replaces its old entry.
  */
-export function mergeManifest(existing: Manifest | null, entries: ManifestEntry[], capturedAt: string): Manifest {
+export function mergeManifest(
+  existing: Manifest | null,
+  entries: ManifestEntry[],
+  capturedAt: string,
+  failures: ManifestFailure[] = [],
+): Manifest {
   const byKey = new Map<string, ManifestEntry>();
   for (const entry of existing?.entries ?? []) byKey.set(entryKey(entry), entry);
   for (const entry of entries) byKey.set(entryKey(entry), entry);
-  return { version: 1, capturedAt, entries: [...byKey.values()] };
+
+  // A failure stands until that page is captured; a later failure replaces
+  // the earlier message.
+  const failedByKey = new Map<string, ManifestFailure>();
+  for (const failure of existing?.failed ?? []) failedByKey.set(entryKey(failure), failure);
+  for (const failure of failures) failedByKey.set(entryKey(failure), failure);
+  for (const entry of entries) failedByKey.delete(entryKey(entry));
+  const failed = [...failedByKey.values()];
+
+  return { version: 1, capturedAt, entries: [...byKey.values()], ...(failed.length > 0 ? { failed } : {}) };
 }

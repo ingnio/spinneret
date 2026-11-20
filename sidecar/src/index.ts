@@ -6,6 +6,7 @@ import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { parseCommand, serializeResponse, type Command, type CookieParam } from './protocol.js';
 import { crawl, type CrawlDeps } from './crawl.js';
 import { takeScreenshots, type ScreenshotDeps } from './screenshot.js';
+import { writeRunReport } from './run-report.js';
 
 function emit(line: string): void {
   process.stdout.write(line + '\n');
@@ -197,6 +198,7 @@ function getScreenshotDeps(outputDir: string): ScreenshotDeps {
       read: (path: string) => readFile(path, 'utf8').catch(() => null),
       write: (path: string, text: string) => writeFile(path, text, 'utf8'),
     },
+    writeReport: writeRunReport,
   };
 }
 

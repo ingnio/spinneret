@@ -10,6 +10,7 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isNumberOrNull = (v: unknown): v is number | null => v === null || isNumber(v);
+const isVideoSpeed = (v: unknown): v is Settings['scrollVideoSpeed'] => v === 'slow' || v === 'normal' || v === 'fast';
 const isNonEmptyNumberArray = (v: unknown): v is number[] =>
   Array.isArray(v) && v.length > 0 && v.every(isNumber);
 
@@ -24,6 +25,9 @@ const validators: { [K in keyof PersistedSettings]: (v: unknown) => v is Persist
   screenshotDelay: isNumber,
   viewports: isNonEmptyNumberArray,
   exportPdf: isBoolean,
+  htmlReport: isBoolean,
+  scrollVideo: isBoolean,
+  scrollVideoSpeed: isVideoSpeed,
   headless: isBoolean,
   loginUrl: isString,
   loginUsername: isString,

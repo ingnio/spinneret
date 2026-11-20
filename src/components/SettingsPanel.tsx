@@ -134,6 +134,33 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
               onChange={(e) => onChange({ scrollBeforeCapture: e.target.checked })}
             />
           </label>
+          <label className="toggle-label">
+            <span className="label-text">
+              Scroll Video
+              <InfoTip text="Also record a video of each page gliding from top to bottom, saved as .webm next to its screenshot. Shows sticky headers, animations and how the page moves. Each page takes as long as its scroll, so large sites take much longer." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.scrollVideo}
+              onChange={(e) => onChange({ scrollVideo: e.target.checked })}
+            />
+          </label>
+          {settings.scrollVideo && (
+            <label>
+              <span className="label-text">
+                Video Speed
+                <InfoTip text="How fast the recorded scroll moves: slow is 250 pixels a second, normal 500, fast 1000." />
+              </span>
+              <select
+                value={settings.scrollVideoSpeed}
+                onChange={(e) => onChange({ scrollVideoSpeed: e.target.value as Settings['scrollVideoSpeed'] })}
+              >
+                <option value="slow">Slow</option>
+                <option value="normal">Normal</option>
+                <option value="fast">Fast</option>
+              </select>
+            </label>
+          )}
           <div className="settings-section">
             <strong>
               Viewports
@@ -170,6 +197,17 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
               type="checkbox"
               checked={settings.exportPdf}
               onChange={(e) => onChange({ exportPdf: e.target.checked })}
+            />
+          </label>
+          <label className="toggle-label">
+            <span className="label-text">
+              HTML Report
+              <InfoTip text="Write an index.html into the output folder: a gallery of every captured page with a preview per viewport, a URL filter, and links to the full screenshots. Easy to browse or share." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.htmlReport}
+              onChange={(e) => onChange({ htmlReport: e.target.checked })}
             />
           </label>
           <label className="toggle-label">
