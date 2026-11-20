@@ -152,13 +152,25 @@ button {
   position: relative;
 }
 
-.url-input-screen h1::after {
+.tagline {
+  /* Sit close under the title rather than a full flex gap away */
+  margin-top: -1rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* Accent rule closing off the title block */
+.tagline::after {
   content: '';
   display: block;
   width: 32px;
   height: 2px;
   background: var(--accent);
-  margin: 0.5rem auto 0;
+  margin: 0.75rem auto 0;
   border-radius: 1px;
 }
 

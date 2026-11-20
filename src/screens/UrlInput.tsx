@@ -69,6 +69,7 @@ export function UrlInput() {
     <div className="screen url-input-screen">
       <img src="/splash.png" alt="" width={200} height={200} style={{ objectFit: 'contain' }} className="app-logo" />
       <h1>Spinneret</h1>
+      <p className="tagline">Crawl. Capture. Catalog.</p>
       <div className="url-form">
         <input
           type="url"

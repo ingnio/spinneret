@@ -1,5 +1,7 @@
 # Spinneret
 
+**Crawl. Capture. Catalog.**
+
 A desktop app for crawling websites and capturing full-page screenshots. Built with Tauri v2, React, and Playwright.
 
 ![Spinneret](public/splash.png)
