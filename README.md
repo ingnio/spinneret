@@ -4,7 +4,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 
 ![Spinneret](public/splash.png)
 
-> **Platform:** Spinneret currently builds and runs on Windows only. macOS and Linux support is not there yet; contributions are welcome.
+> **Platform:** Windows only for now (Windows 10 and 11). macOS and Linux are not supported yet.
 
 ## Features
 
@@ -41,9 +41,11 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 
 ### Prerequisites
 
+- Windows 10 or 11
 - [Node.js](https://nodejs.org/) v20+
-- [Rust](https://rustup.rs/) (stable)
-- [Tauri CLI](https://tauri.app/start/) v2
+- [Rust](https://rustup.rs/) (stable, MSVC toolchain)
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload, including the Windows SDK
+- [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11)
 
 ### Install Dependencies
 

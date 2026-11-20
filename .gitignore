@@ -30,7 +30,7 @@ docs/
 skills-lock.json
 .vite/
 
-# Generated mobile icons (not needed for desktop)
+# Generated mobile icons (Spinneret is desktop-only)
 src-tauri/icons/android/
 src-tauri/icons/ios/
 
