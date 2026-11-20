@@ -403,15 +403,103 @@ button {
   box-shadow: 0 0 0 2px var(--accent-dim);
 }
 
-.settings-content > div > strong {
+/* ─── Settings tabs ─── */
+
+.settings-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
+}
+
+.settings-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
   font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-default), color var(--transition-default), border-color var(--transition-default);
+}
+
+.settings-tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.settings-tab.active {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+
+.settings-tab:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+
+/* Marks a tab holding settings that differ from the defaults */
+.settings-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.settings-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
 .settings-section {
   padding-top: 0.5rem;
   border-top: 1px solid var(--border-subtle);
+}
+
+/* A titled group of related settings within a tab */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 1rem;
+}
+
+.settings-group:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.settings-group > strong {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.settings-group > strong .info-tip {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.settings-group .pattern-fields,
+.settings-group .login-fields,
+.settings-group .cookie-editor,
+.settings-group .viewport-checkboxes {
+  margin-top: 0;
 }
 
 .settings-footer {
@@ -473,10 +561,6 @@ button {
 
 .pattern-fields.single {
   grid-template-columns: 1fr;
-}
-
-.hide-toggle {
-  margin-top: 0.625rem;
 }
 
 .pattern-fields label {
@@ -1101,7 +1185,7 @@ button {
 
 .viewport-checkboxes {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 1rem;
   margin-top: 0.375rem;
 }
