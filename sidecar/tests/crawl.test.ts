@@ -358,4 +358,104 @@ describe('crawl', () => {
       }
     });
   });
+
+  describe('sitemaps', () => {
+    const sitemapXml = (...urls: string[]) =>
+      `<urlset>${urls.map((u) => `<url><loc>${u}</loc></url>`).join('')}</urlset>`;
+    const pages = () => ({
+      'https://example.com/': mockPage(['https://example.com/about']),
+      'https://example.com/about': mockPage([]),
+      'https://example.com/orphan': mockPage(['https://example.com/orphan/child']),
+      'https://example.com/orphan/child': mockPage([]),
+      'https://example.com/private/x': mockPage([]),
+    });
+    const baseCmd: CrawlCommand = {
+      id: 'req-1',
+      type: 'crawl',
+      url: 'https://example.com/',
+      maxDepth: null,
+      maxPages: 500,
+      concurrency: 5,
+      cookies: [],
+      useSitemap: true,
+    };
+    const run = async (cmd: CrawlCommand, files: Record<string, string>, robotsTxt: string | null = null) => {
+      const fetchSitemap = vi.fn().mockImplementation(async (url: string) => files[url] ?? null);
+      const fetchRobots = vi.fn().mockResolvedValue(robotsTxt);
+      const emitted: any[] = [];
+      await crawl(cmd, (json) => emitted.push(JSON.parse(json)), { ...makeDeps(pages()), fetchRobots, fetchSitemap });
+      return { emitted, fetchSitemap, fetchRobots };
+    };
+    const discovered = (emitted: any[]) => emitted.filter((m) => m.type === 'page-discovered');
+
+    it('finds unlinked pages through the sitemap and crawls their links', async () => {
+      const { emitted } = await run(baseCmd, {
+        'https://example.com/sitemap.xml': sitemapXml(
+          'https://example.com/about',
+          'https://example.com/orphan',
+          'https://other.test/elsewhere',
+          'https://example.com/file.pdf',
+        ),
+      });
+
+      const urls = discovered(emitted).map((m) => m.url);
+      expect(urls).toEqual(expect.arrayContaining([
+        'https://example.com/',
+        'https://example.com/about',
+        'https://example.com/orphan',
+        'https://example.com/orphan/child',
+      ]));
+      expect(urls).toHaveLength(4);
+
+      const orphan = discovered(emitted).find((m) => m.url === 'https://example.com/orphan');
+      expect(orphan).toMatchObject({ depth: 1, parentUrl: 'https://example.com/' });
+      const child = discovered(emitted).find((m) => m.url === 'https://example.com/orphan/child');
+      expect(child).toMatchObject({ depth: 2, parentUrl: 'https://example.com/orphan' });
+
+      const complete = emitted.find((m) => m.type === 'crawl-complete');
+      expect(complete.total).toBe(4);
+      expect(complete.sitemapPages).toBe(2);
+    });
+
+    it('uses the sitemap named in robots.txt even when robots rules are not applied', async () => {
+      const { emitted, fetchSitemap } = await run(
+        baseCmd,
+        { 'https://example.com/map.xml': sitemapXml('https://example.com/orphan', 'https://example.com/private/x') },
+        'User-agent: *\nDisallow: /private/\nSitemap: https://example.com/map.xml',
+      );
+
+      expect(fetchSitemap).toHaveBeenCalledWith('https://example.com/map.xml');
+      expect(fetchSitemap).not.toHaveBeenCalledWith('https://example.com/sitemap.xml');
+      // respectRobots is off, so the disallowed sitemap entry is still crawled
+      expect(discovered(emitted).map((m) => m.url)).toContain('https://example.com/private/x');
+    });
+
+    it('drops sitemap entries robots.txt disallows when rules are respected', async () => {
+      const { emitted } = await run(
+        { ...baseCmd, respectRobots: true },
+        { 'https://example.com/sitemap.xml': sitemapXml('https://example.com/orphan', 'https://example.com/private/x') },
+        'User-agent: *\nDisallow: /private/',
+      );
+
+      expect(discovered(emitted).map((m) => m.url)).not.toContain('https://example.com/private/x');
+      expect(emitted.find((m) => m.type === 'crawl-complete').robotsSkipped).toBe(1);
+    });
+
+    it('respects the page limit and the setting being off', async () => {
+      const files = {
+        'https://example.com/sitemap.xml': sitemapXml(
+          ...Array.from({ length: 20 }, (_, i) => `https://example.com/p${i}`),
+        ),
+      };
+      const limited = await run({ ...baseCmd, maxPages: 5 }, files);
+      expect(discovered(limited.emitted)).toHaveLength(5);
+      expect(limited.emitted.find((m) => m.type === 'crawl-complete').stoppedEarly).toBe(true);
+
+      const off = await run({ ...baseCmd, useSitemap: false }, files);
+      expect(off.fetchSitemap).not.toHaveBeenCalled();
+      expect(off.fetchRobots).not.toHaveBeenCalled();
+      expect(discovered(off.emitted)).toHaveLength(2);
+      expect(off.emitted.find((m) => m.type === 'crawl-complete').sitemapPages).toBe(0);
+    });
+  });
 });

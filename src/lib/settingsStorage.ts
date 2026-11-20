@@ -30,6 +30,7 @@ const validators: { [K in keyof PersistedSettings]: (v: unknown) => v is Persist
   requestDelayMs: isNumber,
   maxRetries: isNumber,
   respectRobots: isBoolean,
+  useSitemap: isBoolean,
 };
 
 const persistedKeys = Object.keys(validators) as (keyof PersistedSettings)[];

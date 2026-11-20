@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { parseCommand, serializeResponse, type Command, type CookieParam } from './protocol.js';
 import { crawl, type CrawlDeps } from './crawl.js';
@@ -146,9 +147,30 @@ async function fetchRobots(origin: string): Promise<string | null> {
   }
 }
 
+// Sitemaps can be large and are often gzipped on disk (sitemap.xml.gz), which
+// the HTTP layer does not unpack because it isn't a transfer encoding.
+const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
+
+async function fetchSitemap(url: string): Promise<string | null> {
+  if (!context) return null;
+  try {
+    const response = await context.request.get(url, { timeout: 15_000 });
+    if (!response.ok()) return null;
+    let body = await response.body();
+    if (body.length >= 2 && body[0] === 0x1f && body[1] === 0x8b) {
+      body = gunzipSync(body, { maxOutputLength: MAX_SITEMAP_BYTES });
+    }
+    if (body.length > MAX_SITEMAP_BYTES) return null;
+    return body.toString('utf8');
+  } catch (err) {
+    log(`sitemap fetch failed (${url}):`, err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
 function getCrawlDeps(): CrawlDeps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { newPage: () => context!.newPage() as any, fetchRobots };
+  return { newPage: () => context!.newPage() as any, fetchRobots, fetchSitemap };
 }
 
 function getScreenshotDeps(outputDir: string): ScreenshotDeps {

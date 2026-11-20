@@ -676,6 +676,18 @@ button {
   flex-shrink: 0;
 }
 
+.info-banner {
+  background: var(--info-dim);
+  border: 1px solid rgba(107, 159, 255, 0.25);
+  color: var(--info);
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-md);
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
 /* ─── Tree Container ─── */
 
 .tree-container {

@@ -32,6 +32,7 @@ export interface Settings {
   requestDelayMs: number;
   maxRetries: number;
   respectRobots: boolean;
+  useSitemap: boolean;
 }
 
 export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
@@ -46,6 +47,7 @@ export interface AppState {
   crawlStatus: CrawlStatus;
   crawlStoppedEarly: boolean;
   crawlRobotsSkipped: number;
+  crawlSitemapPages: number;
   screenshotStatus: ScreenshotStatus;
   screenshotProgress: Map<string, { status: PageScreenshotStatus; file?: string; error?: string }>;
   pdfStatus: 'idle' | 'generating' | 'done' | 'failed';
@@ -71,6 +73,7 @@ export const defaultSettings: Settings = {
   requestDelayMs: 0,
   maxRetries: 2,
   respectRobots: true,
+  useSitemap: true,
 };
 
 export const initialState: AppState = {
@@ -81,6 +84,7 @@ export const initialState: AppState = {
   crawlStatus: 'idle',
   crawlStoppedEarly: false,
   crawlRobotsSkipped: 0,
+  crawlSitemapPages: 0,
   screenshotStatus: 'idle',
   screenshotProgress: new Map(),
   pdfStatus: 'idle',
@@ -96,7 +100,7 @@ export type Action =
   | { type: 'START_CRAWL' }
   | { type: 'PAGE_DISCOVERED'; page: PageNode }
   | { type: 'PAGE_UNREACHABLE'; url: string; reason: string }
-  | { type: 'CRAWL_COMPLETE'; total: number; stoppedEarly: boolean; robotsSkipped: number }
+  | { type: 'CRAWL_COMPLETE'; total: number; stoppedEarly: boolean; robotsSkipped: number; sitemapPages: number }
   | { type: 'CRAWL_CANCELLED' }
   | { type: 'CRAWL_ERROR'; error: string }
   | { type: 'TOGGLE_PAGE'; url: string }
@@ -128,6 +132,7 @@ export function appReducer(state: AppState, action: Action): AppState {
         selection: new Set(),
         crawlStoppedEarly: false,
         crawlRobotsSkipped: 0,
+        crawlSitemapPages: 0,
         outputDir,
       };
     }
@@ -158,6 +163,7 @@ export function appReducer(state: AppState, action: Action): AppState {
         crawlStatus: 'complete',
         crawlStoppedEarly: action.stoppedEarly,
         crawlRobotsSkipped: action.robotsSkipped,
+        crawlSitemapPages: action.sitemapPages,
       };
 
     case 'CRAWL_CANCELLED':

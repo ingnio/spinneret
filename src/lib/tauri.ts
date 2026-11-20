@@ -14,6 +14,7 @@ export async function startCrawl(
   requestDelayMs: number,
   maxRetries: number,
   respectRobots: boolean,
+  useSitemap: boolean,
 ): Promise<string> {
   return invoke('start_crawl', {
     url,
@@ -28,6 +29,7 @@ export async function startCrawl(
     requestDelayMs,
     maxRetries,
     respectRobots,
+    useSitemap,
   });
 }
 

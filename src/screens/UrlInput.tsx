@@ -54,6 +54,7 @@ export function UrlInput() {
         state.settings.requestDelayMs,
         state.settings.maxRetries,
         state.settings.respectRobots,
+        state.settings.useSitemap,
       );
     } catch (err) {
       console.error('startCrawl invoke failed:', err);

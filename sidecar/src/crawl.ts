@@ -2,6 +2,7 @@ import { canonicalizeUrl, isSameOrigin, shouldSkipUrl } from './url.js';
 import { serializeResponse, type CrawlCommand } from './protocol.js';
 import { gotoWithRetry } from './retry.js';
 import { ALLOW_ALL, isAllowed, parseRobots, type RobotsRules } from './robots.js';
+import { discoverSitemapUrls } from './sitemap.js';
 
 // Upper bound on a site's Crawl-delay so a hostile or mistaken value can't
 // stall a crawl indefinitely.
@@ -19,6 +20,8 @@ export interface CrawlDeps {
    * or it can't be fetched (in which case everything is allowed).
    */
   fetchRobots?: (origin: string) => Promise<string | null>;
+  /** Returns a sitemap file's text, or null when it is missing or unreadable. */
+  fetchSitemap?: (url: string) => Promise<string | null>;
 }
 
 interface QueueEntry {
@@ -40,15 +43,22 @@ export async function crawl(
   let stoppedEarly = false;
   let robotsSkipped = 0;
 
-  let robots: RobotsRules = ALLOW_ALL;
-  if (cmd.respectRobots && deps.fetchRobots) {
+  const origin = new URL(seedUrl).origin;
+  const useSitemap = Boolean(cmd.useSitemap && deps.fetchSitemap);
+
+  // robots.txt is read for its rules and for the sitemaps it advertises
+  let robotsFile: RobotsRules = ALLOW_ALL;
+  if ((cmd.respectRobots || useSitemap) && deps.fetchRobots) {
     try {
-      const text = await deps.fetchRobots(new URL(seedUrl).origin);
-      if (text !== null) robots = parseRobots(text);
+      const text = await deps.fetchRobots(origin);
+      if (text !== null) robotsFile = parseRobots(text);
     } catch {
       // Unreadable robots.txt — treat as absent
     }
+  }
 
+  const robots: RobotsRules = cmd.respectRobots ? robotsFile : ALLOW_ALL;
+  if (cmd.respectRobots) {
     if (!isAllowed(robots, seedUrl)) {
       emit(serializeResponse({
         id: cmd.id,
@@ -82,6 +92,49 @@ export async function crawl(
   const effectiveConcurrency = requestDelayMs > 0
     ? Math.min(cmd.concurrency, 2)
     : cmd.concurrency;
+
+  // Seed the queue with pages the site's sitemaps list, so pages that nothing
+  // links to are still found. They sit one level below the start page.
+  let sitemapPages = 0;
+  if (useSitemap && (cmd.maxDepth === null || cmd.maxDepth >= 1)) {
+    const listed = await discoverSitemapUrls({
+      origin,
+      robotsSitemaps: robotsFile.sitemaps,
+      fetchSitemap: deps.fetchSitemap!,
+      maxUrls: cmd.maxPages * 2,
+      signal,
+    });
+
+    for (const href of listed) {
+      if (signal?.aborted || totalDiscovered >= cmd.maxPages) break;
+      if (shouldSkipUrl(href)) continue;
+
+      let canonical: string;
+      try {
+        canonical = canonicalizeUrl(href);
+      } catch {
+        continue;
+      }
+      if (!isSameOrigin(canonical, seedUrl) || seen.has(canonical)) continue;
+
+      seen.add(canonical);
+      if (!isAllowed(robots, canonical)) {
+        robotsSkipped++;
+        continue;
+      }
+
+      totalDiscovered++;
+      sitemapPages++;
+      emit(serializeResponse({
+        id: cmd.id,
+        type: 'page-discovered',
+        url: canonical,
+        depth: 1,
+        parentUrl: seedUrl,
+      }));
+      queue.push({ url: canonical, depth: 1, parentUrl: seedUrl });
+    }
+  }
 
   let queueIndex = 0;
 
@@ -208,5 +261,6 @@ export async function crawl(
     total: totalDiscovered,
     stoppedEarly,
     robotsSkipped,
+    sitemapPages,
   }));
 }

@@ -42,6 +42,7 @@ export function useTauriEvents() {
             total: msg.total as number,
             stoppedEarly: msg.stoppedEarly as boolean,
             robotsSkipped: (msg.robotsSkipped as number | undefined) ?? 0,
+            sitemapPages: (msg.sitemapPages as number | undefined) ?? 0,
           });
           break;
 

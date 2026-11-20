@@ -93,4 +93,10 @@ describe('parseRobots / isAllowed', () => {
     expect(parseRobots('User-agent: Googlebot\nCrawl-delay: 10').crawlDelayMs).toBeNull();
     expect(parseRobots('User-agent: *\nCrawl-delay: soon').crawlDelayMs).toBeNull();
   });
+
+  it('collects Sitemap lines regardless of group', () => {
+    const txt = 'Sitemap: https://example.com/a.xml\nUser-agent: Googlebot\nDisallow: /\nSITEMAP: https://example.com/b.xml';
+    expect(parseRobots(txt).sitemaps).toEqual(['https://example.com/a.xml', 'https://example.com/b.xml']);
+    expect(parseRobots('User-agent: *\nDisallow:').sitemaps).toEqual([]);
+  });
 });

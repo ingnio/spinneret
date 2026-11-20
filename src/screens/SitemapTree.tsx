@@ -71,6 +71,13 @@ export function SitemapTree() {
         </div>
       )}
 
+      {state.crawlSitemapPages > 0 && (
+        <div className="info-banner">
+          {state.crawlSitemapPages} {state.crawlSitemapPages === 1 ? 'page was' : 'pages were'} added from the
+          site's sitemap.
+        </div>
+      )}
+
       {state.crawlRobotsSkipped > 0 && (
         <div className="warning-banner">
           {state.crawlRobotsSkipped} {state.crawlRobotsSkipped === 1 ? 'link was' : 'links were'} skipped

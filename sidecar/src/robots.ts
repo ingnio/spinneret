@@ -18,9 +18,11 @@ export interface RobotsRules {
   rules: Rule[];
   /** Crawl-delay for our group in milliseconds, if the site sets one. */
   crawlDelayMs: number | null;
+  /** Sitemap URLs the file advertises. These apply to every crawler. */
+  sitemaps: string[];
 }
 
-export const ALLOW_ALL: RobotsRules = { rules: [], crawlDelayMs: null };
+export const ALLOW_ALL: RobotsRules = { rules: [], crawlDelayMs: null, sitemaps: [] };
 
 function patternToRegex(pattern: string): RegExp {
   const anchored = pattern.endsWith('$');
@@ -40,6 +42,7 @@ interface Group {
 
 export function parseRobots(text: string, userAgent = ROBOTS_USER_AGENT): RobotsRules {
   const groups: Group[] = [];
+  const sitemaps: string[] = [];
   let current: Group | null = null;
   // Consecutive user-agent lines share one group; a rule line closes the list.
   let collectingAgents = false;
@@ -59,6 +62,11 @@ export function parseRobots(text: string, userAgent = ROBOTS_USER_AGENT): Robots
         collectingAgents = true;
       }
       current.agents.push(value.toLowerCase());
+      continue;
+    }
+
+    if (field === 'sitemap') {
+      if (value) sitemaps.push(value);
       continue;
     }
 
@@ -90,6 +98,7 @@ export function parseRobots(text: string, userAgent = ROBOTS_USER_AGENT): Robots
       (max, g) => (g.crawlDelayMs !== null && (max === null || g.crawlDelayMs > max) ? g.crawlDelayMs : max),
       null,
     ),
+    sitemaps,
   };
 }
 

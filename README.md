@@ -14,6 +14,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Screenshot Chunking** — Split tall pages into manageable chunks by pixel height
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
+- **Sitemap Discovery** — Reads the site's sitemap to find pages that nothing links to
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
 - **Rate Limiting** — Configurable request delay and auto-capped concurrency for rate-limited servers
 - **Retry with Backoff** — Automatic retry on 403/429/5xx errors with exponential backoff
@@ -76,6 +77,7 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Max Depth | How many links deep to follow from the starting page |
 | Max Pages | Maximum pages to discover during crawl |
 | Concurrency | Simultaneous page requests (auto-capped to 2 when delay is set) |
+| Use Sitemap | Also crawl pages listed in the site's sitemap, found through `robots.txt` or at `/sitemap.xml` (on by default) |
 | Respect robots.txt | Skip pages the site's `robots.txt` disallows and wait at least its `Crawl-delay` between requests (on by default) |
 | Request Delay | Milliseconds to wait before each request (for rate-limited sites) |
 | Max Retries | Retry attempts on transient errors (403, 429, 5xx) with exponential backoff |

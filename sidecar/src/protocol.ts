@@ -32,6 +32,8 @@ export interface CrawlCommand {
   maxRetries?: number;
   /** Skip URLs the site's robots.txt disallows. Defaults to off when omitted. */
   respectRobots?: boolean;
+  /** Also crawl pages listed in the site's sitemaps. Defaults to off when omitted. */
+  useSitemap?: boolean;
 }
 
 export interface ScreenshotCommand {
@@ -90,6 +92,8 @@ export interface CrawlCompleteResponse {
   stoppedEarly: boolean;
   /** Links left out of the crawl because robots.txt disallows them. */
   robotsSkipped?: number;
+  /** Pages added to the crawl from the site's sitemaps. */
+  sitemapPages?: number;
 }
 
 export interface ScreenshotProgressResponse {

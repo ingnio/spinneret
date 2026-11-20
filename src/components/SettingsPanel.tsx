@@ -163,6 +163,17 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
           </label>
           <label className="toggle-label">
             <span className="label-text">
+              Use Sitemap
+              <InfoTip text="Also crawl the pages listed in the site's sitemap (from robots.txt, or /sitemap.xml). Finds pages that nothing links to. Max Pages still applies." />
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.useSitemap}
+              onChange={(e) => onChange({ useSitemap: e.target.checked })}
+            />
+          </label>
+          <label className="toggle-label">
+            <span className="label-text">
               Respect robots.txt
               <InfoTip text="Skip pages the site's robots.txt asks crawlers not to visit, and wait at least its Crawl-delay between requests. Turn off only for sites you own or have permission to crawl in full." />
             </span>
