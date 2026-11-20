@@ -226,4 +226,64 @@ describe('takeScreenshots', () => {
     expect(progress).toHaveLength(1);
     expect((progress[0] as any).file).toBe('short.png');
   });
+
+  describe('hiding elements', () => {
+    const baseCmd: ScreenshotCommand = {
+      id: 'req-9',
+      type: 'screenshot',
+      urls: ['https://example.com/about'],
+      outputDir: '/tmp/output',
+      cookies: [],
+    };
+    const runWithPage = async (cmd: ScreenshotCommand, evaluate = vi.fn().mockResolvedValue(1)) => {
+      const calls: string[] = [];
+      const deps = makeDeps();
+      deps.newPage = vi.fn().mockImplementation(async () => ({
+        setViewportSize: vi.fn().mockResolvedValue(undefined),
+        goto: vi.fn().mockResolvedValue({ status: () => 200 }),
+        evaluate: vi.fn().mockImplementation(async (fn: unknown, arg: unknown) => {
+          calls.push('evaluate');
+          return evaluate(fn, arg);
+        }),
+        screenshot: vi.fn().mockImplementation(async () => {
+          calls.push('screenshot');
+          return Buffer.from('fake-png');
+        }),
+        close: vi.fn().mockResolvedValue(undefined),
+      }));
+      const emitted: any[] = [];
+      await takeScreenshots(cmd, (json) => emitted.push(JSON.parse(json)), deps);
+      return { calls, evaluate, emitted };
+    };
+
+    it('hides the given selectors before taking the screenshot', async () => {
+      const { calls, evaluate } = await runWithPage({ ...baseCmd, hideSelectors: ['#promo', ' .chat-widget '] });
+
+      expect(calls).toEqual(['evaluate', 'screenshot']);
+      expect(evaluate.mock.calls[0][1]).toEqual(['#promo', '.chat-widget']);
+    });
+
+    it('adds the built-in cookie banner selectors when enabled', async () => {
+      const { evaluate } = await runWithPage({ ...baseCmd, hideCookieBanners: true, hideSelectors: ['#promo'] });
+
+      const selectors = evaluate.mock.calls[0][1] as string[];
+      expect(selectors).toContain('#onetrust-consent-sdk');
+      expect(selectors).toContain('#promo');
+    });
+
+    it('does not touch the page when there is nothing to hide', async () => {
+      const { calls } = await runWithPage({ ...baseCmd, hideCookieBanners: false, hideSelectors: ['  '] });
+      expect(calls).toEqual(['screenshot']);
+    });
+
+    it('still captures the page when hiding fails', async () => {
+      const { calls, emitted } = await runWithPage(
+        { ...baseCmd, hideSelectors: ['#promo'] },
+        vi.fn().mockRejectedValue(new Error('Execution context was destroyed')),
+      );
+
+      expect(calls).toEqual(['evaluate', 'screenshot']);
+      expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
+    });
+  });
 });

@@ -102,6 +102,8 @@ pub async fn start_screenshots(
     headless: bool,
     request_delay_ms: u32,
     max_retries: u32,
+    hide_cookie_banners: bool,
+    hide_selectors: Vec<String>,
 ) -> Result<String, String> {
     let id = state.next_id();
     let cmd = SidecarCommand::Screenshot {
@@ -116,6 +118,8 @@ pub async fn start_screenshots(
         headless,
         request_delay_ms,
         max_retries,
+        hide_cookie_banners,
+        hide_selectors,
     };
 
     let sidecar = state.sidecar_or_err()?;

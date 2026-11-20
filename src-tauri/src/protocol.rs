@@ -70,6 +70,10 @@ pub enum SidecarCommand {
         request_delay_ms: u32,
         #[serde(rename = "maxRetries")]
         max_retries: u32,
+        #[serde(rename = "hideCookieBanners")]
+        hide_cookie_banners: bool,
+        #[serde(rename = "hideSelectors")]
+        hide_selectors: Vec<String>,
     },
     CancelCrawl {
         id: String,

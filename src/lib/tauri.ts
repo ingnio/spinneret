@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { CookieEntry } from '../context/AppContext';
+import type { CookieEntry, Settings } from '../context/AppContext';
 
 export async function startCrawl(
   url: string,
@@ -45,19 +45,29 @@ export function splitPatterns(text: string): string[] {
     .filter((p) => p.length > 0);
 }
 
-export async function startScreenshots(
-  urls: string[],
-  outputDir: string,
-  cookies: CookieEntry[],
-  chunkHeight: number | null,
-  screenshotDelay: number,
-  viewports: number[],
-  exportPdf: boolean,
-  headless: boolean,
-  requestDelayMs: number,
-  maxRetries: number,
-): Promise<string> {
-  return invoke('start_screenshots', { urls, outputDir, cookies, chunkHeight, screenshotDelay, viewports, exportPdf, headless, requestDelayMs, maxRetries });
+/** Splits a text field into non-empty lines. CSS selectors may contain commas, so only new lines separate them. */
+export function splitLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+export async function startScreenshots(urls: string[], outputDir: string, settings: Settings): Promise<string> {
+  return invoke('start_screenshots', {
+    urls,
+    outputDir,
+    cookies: settings.cookies,
+    chunkHeight: settings.chunkHeight,
+    screenshotDelay: settings.screenshotDelay,
+    viewports: settings.viewports,
+    exportPdf: settings.exportPdf,
+    headless: settings.headless,
+    requestDelayMs: settings.requestDelayMs,
+    maxRetries: settings.maxRetries,
+    hideCookieBanners: settings.hideCookieBanners,
+    hideSelectors: splitLines(settings.hideSelectors),
+  });
 }
 
 export async function cancelCrawl(): Promise<void> {

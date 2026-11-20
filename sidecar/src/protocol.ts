@@ -53,6 +53,10 @@ export interface ScreenshotCommand {
   headless?: boolean;
   requestDelayMs?: number;
   maxRetries?: number;
+  /** Hide the consent banners of common cookie tools before capturing. */
+  hideCookieBanners?: boolean;
+  /** Extra CSS selectors to hide before capturing. */
+  hideSelectors?: string[];
 }
 
 export interface CancelCrawlCommand {

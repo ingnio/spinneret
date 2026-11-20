@@ -37,6 +37,9 @@ export interface Settings {
   includePatterns: string;
   /** Raw text of the exclude box: one pattern per line. */
   excludePatterns: string;
+  hideCookieBanners: boolean;
+  /** Raw text of the hide box: one CSS selector per line. */
+  hideSelectors: string;
 }
 
 export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
@@ -81,6 +84,8 @@ export const defaultSettings: Settings = {
   useSitemap: true,
   includePatterns: '',
   excludePatterns: '',
+  hideCookieBanners: true,
+  hideSelectors: '',
 };
 
 export const initialState: AppState = {

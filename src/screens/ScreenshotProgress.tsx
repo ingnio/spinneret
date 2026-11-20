@@ -43,7 +43,7 @@ export function ScreenshotProgress() {
     if (failedUrls.length === 0) return;
     dispatch({ type: 'RETRY_FAILED' });
     try {
-      await startScreenshots(failedUrls, state.outputDir, state.settings.cookies, state.settings.chunkHeight, state.settings.screenshotDelay, state.settings.viewports, state.settings.exportPdf, state.settings.headless, state.settings.requestDelayMs, state.settings.maxRetries);
+      await startScreenshots(failedUrls, state.outputDir, state.settings);
     } catch (err) {
       dispatch({ type: 'SIDECAR_ERROR', error: String(err) });
     }

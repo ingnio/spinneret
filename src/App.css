@@ -441,6 +441,14 @@ button {
   margin-top: 0.625rem;
 }
 
+.pattern-fields.single {
+  grid-template-columns: 1fr;
+}
+
+.hide-toggle {
+  margin-top: 0.625rem;
+}
+
 .pattern-fields label {
   display: flex;
   flex-direction: column;

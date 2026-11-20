@@ -5,12 +5,14 @@ import { PDFDocument } from 'pdf-lib';
 import { serializeResponse, type ScreenshotCommand } from './protocol.js';
 import { urlToFilenameDeduped } from './filename.js';
 import { gotoWithRetry, type GotoLikePage } from './retry.js';
+import { hideElementsInPage, resolveHideSelectors } from './hide.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
     setViewportSize: (size: { width: number; height: number }) => Promise<void>;
     goto: (url: string, opts?: { waitUntil?: string; timeout?: number }) => Promise<any>;
     screenshot: (opts: { path?: string; fullPage: boolean }) => Promise<Buffer>;
+    evaluate?: <Arg, Result>(fn: (arg: Arg) => Result, arg: Arg) => Promise<Result>;
     close: () => Promise<void>;
   }>;
   writeFile: (path: string, data: Buffer) => Promise<void>;
@@ -51,6 +53,7 @@ export async function takeScreenshots(
   const requestDelayMs = Math.max(0, cmd.requestDelayMs ?? 0);
   const maxRetries = Math.max(0, cmd.maxRetries ?? 0);
   const allSavedFiles: string[] = [];
+  const hideSelectors = resolveHideSelectors(cmd.hideCookieBanners, cmd.hideSelectors);
 
   // Outer loop: viewports — minimizes viewport switching
   for (const vpWidth of viewports) {
@@ -83,6 +86,16 @@ export async function takeScreenshots(
         const delayMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
         if (delayMs > 0) {
           await new Promise((r) => setTimeout(r, delayMs));
+        }
+
+        // Hide after the delay so banners that appear late are caught too.
+        // A failure here must not cost the screenshot.
+        if (hideSelectors.length > 0 && page.evaluate) {
+          try {
+            await page.evaluate(hideElementsInPage, hideSelectors);
+          } catch {
+            // Page navigated or blocked evaluation — capture it as it is
+          }
         }
 
         const fullBuffer = await page.screenshot({ fullPage: true });

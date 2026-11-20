@@ -224,6 +224,32 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
           </div>
           <div className="settings-section">
             <strong>
+              Hide Elements
+              <InfoTip text="Remove page furniture from screenshots. The cookie banner option covers common consent tools (OneTrust, Cookiebot, Usercentrics and others). Add your own CSS selectors, one per line, for anything else: chat widgets, popups, sticky bars." />
+            </strong>
+            <label className="toggle-label hide-toggle">
+              <span className="label-text">Hide cookie banners</span>
+              <input
+                type="checkbox"
+                checked={settings.hideCookieBanners}
+                onChange={(e) => onChange({ hideCookieBanners: e.target.checked })}
+              />
+            </label>
+            <div className="pattern-fields single">
+              <label>
+                <span>Also hide (CSS selectors)</span>
+                <textarea
+                  rows={2}
+                  spellCheck={false}
+                  placeholder={'#chat-widget\n.newsletter-popup'}
+                  value={settings.hideSelectors}
+                  onChange={(e) => onChange({ hideSelectors: e.target.value })}
+                />
+              </label>
+            </div>
+          </div>
+          <div className="settings-section">
+            <strong>
               Login
               <InfoTip text="Automatically log in before crawling or screenshotting. Fills common username/password form fields and submits. Session persists across all pages." />
             </strong>

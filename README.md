@@ -14,6 +14,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Screenshot Chunking** — Split tall pages into manageable chunks by pixel height
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
+- **Hide Elements** — Removes common cookie banners from screenshots, plus anything matching your own CSS selectors
 - **URL Filters** — Include or exclude parts of a site by path pattern
 - **Sitemap Discovery** — Reads the site's sitemap to find pages that nothing links to
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
@@ -85,6 +86,7 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Max Retries | Retry attempts on transient errors (403, 429, 5xx) with exponential backoff |
 | Split Height | Split tall screenshots into chunks of this pixel height |
 | Screenshot Delay | Seconds to wait after page load before capturing |
+| Hide Elements | Hide common cookie banners before capture, and any elements matching your own CSS selectors (one per line) |
 | Viewports | Capture at desktop (1280), tablet (768), and/or mobile (375) widths |
 | Export PDF | Auto-generate a PDF of all screenshots |
 | Show Browser | Run Chromium visibly for debugging |
