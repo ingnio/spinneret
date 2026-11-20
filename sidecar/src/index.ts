@@ -11,8 +11,15 @@ function emit(line: string): void {
   process.stdout.write(line + '\n');
 }
 
+let logEnabled = true;
+
+/** The CLI silences engine logging unless --verbose is given. */
+export function setLogEnabled(enabled: boolean): void {
+  logEnabled = enabled;
+}
+
 function log(...args: unknown[]): void {
-  console.error('[sidecar]', ...args);
+  if (logEnabled) console.error('[sidecar]', ...args);
 }
 
 let activeCrawlAbort: AbortController | null = null;
@@ -189,6 +196,20 @@ function getScreenshotDeps(outputDir: string): ScreenshotDeps {
   };
 }
 
+/** Closes the browser. Safe to call more than once. */
+export async function shutdown(): Promise<void> {
+  const openContext = context;
+  const openBrowser = browser;
+  context = null;
+  browser = null;
+  try {
+    if (openContext) await openContext.close();
+    if (openBrowser) await openBrowser.close();
+  } catch {
+    // Already closed or crashed — nothing left to release
+  }
+}
+
 export async function handleCommand(
   cmd: Command,
   send: (json: string) => void,
@@ -291,8 +312,7 @@ if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
 
   rl.on('close', async () => {
     log('stdin closed, cleaning up...');
-    if (context) await context.close();
-    if (browser) await browser.close();
+    await shutdown();
     log('Browser closed, exiting.');
     process.exit(0);
   });

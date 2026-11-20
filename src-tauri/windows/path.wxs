@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI counterpart of windows/hooks.nsh: puts the folder holding the
+  `spinneret` command on PATH and removes it on uninstall. The MSI installs
+  for all users, so this is the system PATH.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="SpinneretCliPath" Guid="2b3ac212-d320-40ba-8c2f-9135248ff13b" KeyPath="yes">
+        <CreateFolder />
+        <Environment
+          Id="SpinneretCliPathEntry"
+          Name="PATH"
+          Value="[INSTALLDIR]bin"
+          Action="set"
+          Part="last"
+          Permanent="no"
+          System="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

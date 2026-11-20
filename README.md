@@ -21,6 +21,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **robots.txt Support** — Skips disallowed pages and honours `Crawl-delay` by default
 - **Rate Limiting** — Configurable request delay and auto-capped concurrency for rate-limited servers
 - **Retry with Backoff** — Automatic retry on 403/429/5xx errors with exponential backoff
+- **Command Line** — Run crawls and captures from scripts, with JSON output
 - **Headed Mode** — Watch the browser navigate in real time for debugging
 
 ## Architecture
@@ -109,6 +110,38 @@ Enter one pattern per line. Patterns are matched against the page's path, ignori
 With **Only include** set, a page is kept only if it matches one of the patterns. **Exclude** always wins over include. The start URL is always crawled, and filtered pages are neither listed nor followed.
 
 Settings are remembered between sessions, except the login password and cookies. **Reset to Defaults** at the bottom of the settings panel restores everything.
+
+## Command Line
+
+The crawler and screenshot engine can also be run without the window, for scripts and scheduled jobs.
+
+From a source checkout:
+
+```bash
+npm run cli -- https://example.com --map-only
+```
+
+The installer adds a `spinneret` command to your PATH, so from an installed copy it is just:
+
+```bat
+spinneret https://example.com -o shots
+```
+
+Open a new terminal after installing for the command to be found. Uninstalling removes it from PATH again.
+
+Common uses:
+
+| Command | What it does |
+|---|---|
+| `spinneret <url> --map-only` | Crawl and print one URL per line |
+| `spinneret <url> -o shots` | Crawl, then save full-page screenshots into `shots` |
+| `spinneret <url> --viewport 1280,375 --pdf` | Capture at two widths and combine them into a PDF |
+| `spinneret <url> --include /docs/ --max-pages 50` | Limit the crawl to part of the site |
+| `spinneret <url> --json` | Print pages, skipped counts and screenshot results as JSON |
+
+Results go to stdout and progress goes to stderr, so output can be piped. The exit code is `0` on success, `1` if the crawl or any screenshot failed, and `2` for an invalid command line. Defaults match the app: `robots.txt` is respected, the sitemap is read, and common cookie banners are hidden. Run with `--help` for every option.
+
+To log in before crawling, pass `--login-url` and `--login-user` and put the password in the `SPINNERET_LOGIN_PASSWORD` environment variable; it is never taken from the command line.
 
 ## Running the Tests
 

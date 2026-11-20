@@ -1,0 +1,224 @@
+import { parseArgs } from 'node:util';
+import type { CookieParam, CrawlCommand, ScreenshotCommand } from './protocol.js';
+
+export const HELP_TEXT = `Spinneret — crawl a website and capture full-page screenshots.
+
+Usage:
+  spinneret <url> [options]
+
+Output:
+  -o, --out <dir>            Folder for screenshots (default: ./spinneret-<host>-<timestamp>)
+      --map-only             Crawl and list the pages found; take no screenshots
+      --json                 Print results as JSON on stdout
+      --pdf                  Also combine the screenshots into screenshots.pdf
+  -q, --quiet                No progress output on stderr
+  -v, --verbose              Show the engine's own log lines
+
+Crawl:
+      --max-depth <n>        How many links deep to follow (default: unlimited)
+      --max-pages <n>        Stop after this many pages (default: 500)
+      --concurrency <n>      Pages requested at once (default: 5)
+      --delay <ms>           Wait before each request (default: 0)
+      --retries <n>          Retries on 403/429/5xx and timeouts (default: 2)
+      --include <pattern>    Only keep pages whose path matches (repeatable)
+      --exclude <pattern>    Leave out pages whose path matches (repeatable)
+      --subdomains           Also crawl subdomains of the start site
+      --no-sitemap           Don't read the site's sitemap
+      --ignore-robots        Don't apply robots.txt rules
+
+Screenshots:
+      --viewport <widths>    Comma-separated widths in px (default: 1280)
+      --split-height <px>    Split tall pages into chunks of this height
+      --screenshot-delay <s> Wait after load before capturing (default: 2)
+      --hide <selector>      Hide elements matching a CSS selector (repeatable)
+      --keep-cookie-banners  Don't hide common cookie banners
+
+Session:
+      --cookie <name=value>  Send a cookie, scoped to the start host (repeatable)
+      --login-url <url>      Log in at this page before crawling
+      --login-user <name>    Username or email for the login form
+                             The password is read from SPINNERET_LOGIN_PASSWORD
+      --headed               Show the browser window
+
+  -h, --help                 Show this help
+
+Patterns: a pattern starting with / matches from the start of the path
+(/docs/); anything else matches anywhere (print). * is a wildcard and a
+trailing $ matches the end.
+
+Exit codes: 0 success, 1 crawl or screenshot failure, 2 invalid usage.
+
+Examples:
+  spinneret https://example.com --map-only
+  spinneret https://example.com -o shots --viewport 1280,375 --pdf
+  spinneret https://example.com/docs/ --include /docs/ --max-pages 50 --json
+`;
+
+/** Thrown for bad command lines; the runner prints the message and exits 2. */
+export class UsageError extends Error {}
+
+export interface CliOptions {
+  help: boolean;
+  url: string;
+  outDir: string | null;
+  mapOnly: boolean;
+  json: boolean;
+  quiet: boolean;
+  verbose: boolean;
+  /** Ready-to-run crawl command (id is filled in by the runner). */
+  crawl: Omit<CrawlCommand, 'id' | 'type'>;
+  /** Screenshot settings; urls and outputDir are filled in by the runner. */
+  screenshot: Omit<ScreenshotCommand, 'id' | 'type' | 'urls' | 'outputDir'>;
+}
+
+function wholeNumber(value: string | undefined, flag: string, min: number): number | undefined {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min) {
+    throw new UsageError(`${flag} needs a whole number of at least ${min}, got "${value}"`);
+  }
+  return n;
+}
+
+function parseCookie(raw: string, domain: string): CookieParam {
+  const eq = raw.indexOf('=');
+  if (eq < 1) throw new UsageError(`--cookie needs name=value, got "${raw}"`);
+  return { name: raw.slice(0, eq).trim(), value: raw.slice(eq + 1), domain };
+}
+
+export function parseCliArgs(argv: string[], env: Record<string, string | undefined> = {}): CliOptions {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        out: { type: 'string', short: 'o' },
+        'map-only': { type: 'boolean' },
+        json: { type: 'boolean' },
+        pdf: { type: 'boolean' },
+        quiet: { type: 'boolean', short: 'q' },
+        verbose: { type: 'boolean', short: 'v' },
+        'max-depth': { type: 'string' },
+        'max-pages': { type: 'string' },
+        concurrency: { type: 'string' },
+        delay: { type: 'string' },
+        retries: { type: 'string' },
+        include: { type: 'string', multiple: true },
+        exclude: { type: 'string', multiple: true },
+        subdomains: { type: 'boolean' },
+        'no-sitemap': { type: 'boolean' },
+        'ignore-robots': { type: 'boolean' },
+        viewport: { type: 'string' },
+        'split-height': { type: 'string' },
+        'screenshot-delay': { type: 'string' },
+        hide: { type: 'string', multiple: true },
+        'keep-cookie-banners': { type: 'boolean' },
+        cookie: { type: 'string', multiple: true },
+        'login-url': { type: 'string' },
+        'login-user': { type: 'string' },
+        headed: { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err));
+  }
+
+  const { values, positionals } = parsed;
+  const blank = {
+    url: '',
+    outDir: null,
+    mapOnly: false,
+    json: false,
+    quiet: false,
+    verbose: false,
+    crawl: { url: '', maxDepth: null, maxPages: 500, concurrency: 5, cookies: [] },
+    screenshot: { cookies: [] },
+  };
+  if (values.help) return { help: true, ...blank };
+
+  if (positionals.length === 0) throw new UsageError('Missing the URL to crawl');
+  if (positionals.length > 1) throw new UsageError(`Expected one URL, got ${positionals.length}: ${positionals.join(' ')}`);
+
+  let start: URL;
+  try {
+    start = new URL(positionals[0]);
+  } catch {
+    throw new UsageError(`"${positionals[0]}" is not a valid URL (include http:// or https://)`);
+  }
+  if (start.protocol !== 'http:' && start.protocol !== 'https:') {
+    throw new UsageError(`Only http and https URLs can be crawled, got ${start.protocol}//`);
+  }
+
+  if (values.quiet && values.verbose) throw new UsageError('--quiet and --verbose cannot be combined');
+  if (values['map-only'] && (values.out || values.pdf)) {
+    throw new UsageError('--map-only takes no screenshots, so --out and --pdf do not apply');
+  }
+
+  const viewports = values.viewport
+    ? values.viewport.split(',').map((w) => wholeNumber(w.trim(), '--viewport', 200)!)
+    : [1280];
+  if (viewports.some((w) => w > 7680)) throw new UsageError('--viewport widths cannot exceed 7680');
+
+  let screenshotDelay = 2;
+  if (values['screenshot-delay'] !== undefined) {
+    screenshotDelay = Number(values['screenshot-delay']);
+    if (!Number.isFinite(screenshotDelay) || screenshotDelay < 0) {
+      throw new UsageError(`--screenshot-delay needs a number of seconds, got "${values['screenshot-delay']}"`);
+    }
+  }
+
+  const loginUrl = values['login-url'];
+  const loginUser = values['login-user'];
+  const loginPassword = env.SPINNERET_LOGIN_PASSWORD;
+  if (loginUrl || loginUser) {
+    if (!loginUrl || !loginUser) throw new UsageError('--login-url and --login-user must be given together');
+    if (!loginPassword) {
+      throw new UsageError('Set the SPINNERET_LOGIN_PASSWORD environment variable to use --login-url');
+    }
+  }
+
+  const cookies = (values.cookie ?? []).map((c) => parseCookie(c, start.hostname));
+  const headless = !values.headed;
+  const requestDelayMs = wholeNumber(values.delay, '--delay', 0) ?? 0;
+  const maxRetries = wholeNumber(values.retries, '--retries', 0) ?? 2;
+
+  return {
+    help: false,
+    url: start.toString(),
+    outDir: values.out ?? null,
+    mapOnly: Boolean(values['map-only']),
+    json: Boolean(values.json),
+    quiet: Boolean(values.quiet),
+    verbose: Boolean(values.verbose),
+    crawl: {
+      url: start.toString(),
+      maxDepth: wholeNumber(values['max-depth'], '--max-depth', 1) ?? null,
+      maxPages: wholeNumber(values['max-pages'], '--max-pages', 1) ?? 500,
+      concurrency: wholeNumber(values.concurrency, '--concurrency', 1) ?? 5,
+      cookies,
+      headless,
+      ...(loginUrl ? { loginUrl, loginUsername: loginUser, loginPassword } : {}),
+      requestDelayMs,
+      maxRetries,
+      respectRobots: !values['ignore-robots'],
+      useSitemap: !values['no-sitemap'],
+      includeSubdomains: Boolean(values.subdomains),
+      includePatterns: values.include ?? [],
+      excludePatterns: values.exclude ?? [],
+    },
+    screenshot: {
+      cookies,
+      chunkHeight: wholeNumber(values['split-height'], '--split-height', 100) ?? null,
+      screenshotDelay,
+      viewports,
+      exportPdf: Boolean(values.pdf),
+      headless,
+      requestDelayMs,
+      maxRetries,
+      hideCookieBanners: !values['keep-cookie-banners'],
+      hideSelectors: values.hide ?? [],
+    },
+  };
+}

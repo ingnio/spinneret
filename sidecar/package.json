@@ -8,7 +8,8 @@
     "build": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "start": "SPINNERET_SIDECAR_MAIN=1 tsx src/index.ts"
+    "start": "SPINNERET_SIDECAR_MAIN=1 tsx src/index.ts",
+    "cli": "tsx src/cli-main.ts"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",

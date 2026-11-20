@@ -5,7 +5,8 @@
  * Bundles the TypeScript sidecar into a single JS file (with native modules external),
  * then assembles a self-contained directory with:
  *   - node.exe (copied from the current Node installation)
- *   - sidecar-bundle.cjs (esbuild output)
+ *   - sidecar-bundle.mjs (esbuild output)
+ *   - cli-bundle.mjs + spinneret-cli.cmd (command-line front end)
  *   - node_modules/playwright-core + playwright (browser automation)
  *   - node_modules/sharp (image processing)
  *
@@ -30,6 +31,7 @@ console.log('=== Building Spinneret Sidecar ===\n');
 if (existsSync(OUT_DIR)) {
   console.log('Cleaning previous build...');
   for (const entry of readdirSync(OUT_DIR)) {
+    if (entry === '.gitkeep') continue; // tracked placeholder that keeps the folder in git
     rmSync(join(OUT_DIR, entry), { recursive: true, force: true });
   }
 }
@@ -50,6 +52,26 @@ execSync(
     '--external:playwright-core',
     '--external:sharp',
     '--define:process.env.SPINNERET_SIDECAR_MAIN=\'"1"\'',
+  ].join(' '),
+  { cwd: SIDECAR_DIR, stdio: 'inherit' },
+);
+
+// 2b. Bundle the command-line front end. It shares the engine but must not
+//     start the sidecar's stdin loop, so the main flag is defined as off.
+console.log('Bundling CLI with esbuild...');
+execSync(
+  [
+    'npx esbuild src/cli-main.ts',
+    '--bundle',
+    '--platform=node',
+    '--target=node20',
+    '--format=esm',
+    '--banner:js="import{createRequire}from\'module\';const require=createRequire(import.meta.url);"',
+    `--outfile=${join(OUT_DIR, 'cli-bundle.mjs')}`,
+    '--external:playwright',
+    '--external:playwright-core',
+    '--external:sharp',
+    '--define:process.env.SPINNERET_SIDECAR_MAIN=\'"0"\'',
   ].join(' '),
   { cwd: SIDECAR_DIR, stdio: 'inherit' },
 );
@@ -121,5 +143,9 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = join(__dirname, 'browsers');
 await import('./sidecar-bundle.mjs');
 `;
 writeFileSync(join(OUT_DIR, 'launcher.mjs'), launcherContent);
+
+// 7. The same for the CLI. The `spinneret` command users run is
+//    src-tauri/resources/bin/spinneret.cmd, which calls this launcher.
+writeFileSync(join(OUT_DIR, 'cli-launcher.mjs'), launcherContent.replace('./sidecar-bundle.mjs', './cli-bundle.mjs'));
 
 console.log(`\n=== Sidecar built to: ${OUT_DIR} ===\n`);

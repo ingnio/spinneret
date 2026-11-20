@@ -71,7 +71,7 @@ export async function crawl(
       emit(serializeResponse({
         id: cmd.id,
         type: 'error',
-        error: `robots.txt disallows crawling ${seedUrl}. Turn off "Respect robots.txt" in Settings to crawl it anyway.`,
+        error: `robots.txt disallows crawling ${seedUrl}. Turn off "Respect robots.txt" in Settings (--ignore-robots on the command line) to crawl it anyway.`,
       }));
       return;
     }
