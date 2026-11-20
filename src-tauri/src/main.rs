@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    spinneret_scaffold_lib::run()
+    spinneret_lib::run()
 }

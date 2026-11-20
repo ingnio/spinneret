@@ -1,5 +1,11 @@
 {
-  "name": "spinneret-scaffold",
+  "name": "spinneret",
+  "description": "Desktop app for crawling websites and capturing full-page screenshots",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ingnio/spinneret.git"
+  },
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -13,9 +19,6 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.10.1",
-    "@tauri-apps/plugin-dialog": "^2.6.0",
-    "@tauri-apps/plugin-opener": "^2",
-    "@tauri-apps/plugin-shell": "^2.3.5",
     "lucide-react": "^0.577.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

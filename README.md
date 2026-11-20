@@ -4,6 +4,8 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 
 ![Spinneret](public/splash.png)
 
+> **Platform:** Spinneret currently builds and runs on Windows only. macOS and Linux support is not there yet; contributions are welcome.
+
 ## Features
 
 - **Site Mapping** — Enter a URL and discover all pages via BFS crawl with configurable depth and page limits
@@ -80,3 +82,27 @@ This builds the sidecar (esbuild bundle + Playwright + Chromium), compiles the R
 | Show Browser | Run Chromium visibly for debugging |
 | Login | Auto-fill username/password on a login page before crawling |
 | Cookies | Inject custom session cookies |
+
+## Running the Tests
+
+```bash
+cd sidecar && npm test
+```
+
+## Responsible Use
+
+Spinneret is meant for sites you own or have permission to crawl. It does not read `robots.txt`, and it sends a regular Chrome user agent rather than a headless one. Use the Request Delay setting to keep load on the target server low, and check a site's terms before pointing Spinneret at it.
+
+Login credentials and cookies you enter are kept in memory for the session and are not written to disk or to the log file.
+
+## Troubleshooting
+
+If the app starts but crawls fail, check the startup log at `%LOCALAPPDATA%\Spinneret\spinneret-startup.log`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
