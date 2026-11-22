@@ -175,7 +175,7 @@ describe('diffRuns', () => {
       { entry: entry('/', ['375/index.png'], 375), images: [await png(100, 200)] },
     ]);
 
-    // 16 differing pixels is under the default floor of 100
+    // 16 differing pixels is under the default floor of 20
     const lenient = await diffRuns({ oldDir, newDir, reportDir: join(root, 'r1') });
     expect(lenient.counts).toMatchObject({ changed: 0, unchanged: 2 });
 

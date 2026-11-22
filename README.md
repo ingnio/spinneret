@@ -163,9 +163,9 @@ spinneret https://example.com -o after
 spinneret diff before after
 ```
 
-`diff` matches pages by URL and viewport, compares them pixel by pixel, and writes a report to `after/diff-report/index.html`. Each page is listed as changed, added, removed or unchanged, and changed pages show the before and after screenshots next to an image with the differences highlighted. The same results are saved as `diff.json`.
+`diff` matches pages by URL and viewport, compares them pixel by pixel, and writes a report to `after/diff-report/index.html`. Each page is listed as changed, added, removed or unchanged. A changed page's card shows the area that changed, before and after, and lists what else differs, such as a new title or new console errors. Clicking a card opens a viewer with side-by-side, slider and highlight views, with each changed area boxed and numbered. The same results, including the coordinates of every changed area, are saved as `diff.json`.
 
-A page counts as changed when more than 100 pixels differ or its size changed. Anti-aliasing and barely visible colour shifts are ignored, and animations are frozen during capture so an unchanged page produces an identical image each time. For sites with content that varies between visits, hide it with **Hide Elements** in both runs, or raise the bar with `--threshold <percent>`.
+A page counts as changed when more than 20 pixels differ, its size changed, or what was recorded about it changed: its text, title, main heading, status, or its console errors and failed requests. Anti-aliasing and barely visible colour shifts are ignored, and animations are frozen during capture so an unchanged page produces an identical image each time. For sites with content that varies between visits, hide it with **Hide Elements** in both runs, or raise the bar with `--threshold <percent>`.
 
 The exit code is `0` when nothing differs, `1` when something does, `2` for an invalid command line and `3` if the runs can't be compared, so `spinneret diff` can gate a deploy script. Both runs must have been captured by a version of Spinneret that writes the manifest.
 
@@ -187,7 +187,8 @@ For each page and viewport it records:
 | `page.title`, `page.description`, `page.h1`, `page.h1Count` | The title, meta description and main heading |
 | `page.canonical`, `page.lang`, `page.robots`, `page.hasViewportMeta` | Canonical URL, language, robots directive, and whether a mobile viewport is declared |
 | `page.ogTitle`, `page.ogImage` | What shows when the page is shared |
-| `page.wordCount`, `page.links`, `page.images`, `page.forms` | Word count, internal and external link counts, image counts including missing alt text and broken images, and forms |
+| `page.wordCount`, `page.textHash` | Word count, and a fingerprint of the visible text used to spot edits between runs |
+| `page.links`, `page.images`, `page.forms` | Internal and external link counts, image counts including missing alt text and broken images, and forms |
 | `page.pageWidth`, `page.pageHeight` | Full scrollable size of the page |
 | `page.consoleErrors`, `page.failedRequests` | JavaScript errors, and sub-resources that failed or returned an error status. Each lists up to ten, with the true total in `count` |
 

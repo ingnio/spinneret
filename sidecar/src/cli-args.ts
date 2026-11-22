@@ -57,8 +57,8 @@ Comparing runs (spinneret diff):
   -o, --out <dir>            Folder for the report (default: <new-run>/diff-report)
       --threshold <percent>  Only count a page as changed above this share of
                              differing pixels, for noisy sites (default: 0).
-                             A page with 100 or fewer differing pixels always
-                             counts as unchanged.
+                             A page with 20 or fewer differing pixels always
+                             counts as unchanged, unless its text changed.
       --json                 Print the comparison as JSON on stdout
   -q, --quiet                No progress output on stderr
   Writes index.html, diff.json and one highlighted image per changed page.

@@ -20,6 +20,12 @@ export interface DomFacts {
   hasViewportMeta: boolean;
   /** Approximate count of visible words. */
   wordCount: number;
+  /**
+   * Fingerprint of the page's visible text. Two captures with the same value
+   * show the same words, so a comparison can catch an edit too small to
+   * register as a visual change, such as one digit in a price.
+   */
+  textHash: string;
   links: { internal: number; external: number };
   images: { total: number; missingAlt: number; broken: number };
   forms: number;
@@ -82,6 +88,13 @@ export function collectDomFacts(): DomFacts {
   const h1s = Array.from(document.querySelectorAll('h1'));
   const firstH1 = h1s.length > 0 ? (h1s[0].textContent ?? '').replace(/\s+/g, ' ').trim() : null;
   const text = document.body ? document.body.innerText : '';
+  // FNV-1a over the text with whitespace collapsed
+  const normalised = text.replace(/\s+/g, ' ').trim();
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < normalised.length; i++) {
+    hash ^= normalised.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
   const scroller = document.scrollingElement ?? document.documentElement;
   const canonical = document.querySelector('link[rel="canonical"]');
 
@@ -97,6 +110,7 @@ export function collectDomFacts(): DomFacts {
     ogImage: meta.get('og:image') ?? null,
     hasViewportMeta: meta.has('viewport'),
     wordCount: text.split(/\s+/).filter(Boolean).length,
+    textHash: (hash >>> 0).toString(16).padStart(8, '0'),
     links: { internal, external },
     images: {
       total: images.length,
