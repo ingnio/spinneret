@@ -30,11 +30,16 @@ describe('renderRunReport', () => {
     expect(html.match(/<article class="card"/g)).toHaveLength(2);
     expect(html).toContain('<h1>example.com</h1>');
     expect(html).toContain('Captured 2026-11-20 08:30 UTC');
-    expect(html).toContain('<strong>2</strong>pages');
-    expect(html).toContain('1280px, 375px');
+    expect(html).toContain('<strong>2</strong><span>pages</span>');
+    expect(html).toContain('<strong>4</strong><span>screenshots</span>');
+    expect(html).toContain('viewports: 1280px, 375px');
     // Sorted by URL, larger viewport first within a page
     expect(html.indexOf('1280/index.png')).toBeLessThan(html.indexOf('375/index.png'));
     expect(html.indexOf('375/index.png')).toBeLessThan(html.indexOf('1280/pricing.png'));
+    // Desktop is the main preview, with the phone width beside it
+    expect(html.match(/class="stage pair"/g)).toHaveLength(2);
+    expect(html).toContain('class="shot wide" href="1280/index.png" data-lb data-vp="1280"');
+    expect(html).toContain('class="shot phone" href="375/index.png" data-lb data-vp="375"');
     // The path is shown, linked to the live page
     expect(html).toContain('<a class="url" href="https://example.com/pricing">/pricing</a>');
   });
@@ -46,9 +51,11 @@ describe('renderRunReport', () => {
     );
 
     expect(html).toContain('src="thumbs/long-chunk-1.jpg"');
-    expect(html).toContain('<a href="long-chunk-1.png"><img');
+    expect(html).toContain('href="long-chunk-1.png" data-lb data-vp="1280"');
     expect(html).toContain('<a href="long-chunk-2.png">part 2</a>');
-    expect(html).toContain('<a href="screenshots.pdf">Open the PDF</a>');
+    expect(html).toContain('<a class="pill link" href="screenshots.pdf">Open the PDF</a>');
+    // A single desktop viewport has no phone beside it
+    expect(html).not.toContain('class="stage pair"');
   });
 
   it('shows hosts when the run spans several, and lists failures', () => {
@@ -66,6 +73,7 @@ describe('renderRunReport', () => {
     expect(html).toContain('>blog.example.com/about</a>');
     expect(html).toContain('Failed (1)');
     expect(html).toContain('HTTP 500');
+    expect(html).toContain('<li class="bad"><strong>1</strong><span>failed to capture</span></li>');
   });
 
   it('offers the scroll video when a page has one', () => {
@@ -76,9 +84,55 @@ describe('renderRunReport', () => {
       ]),
     );
 
-    expect(html.match(/data-video/g)).toHaveLength(2); // one link, one mention in the script
-    expect(html).toContain('<a class="play" href="index.webm" data-video>');
-    expect(html).toContain('<strong>1</strong>scroll videos');
+    expect(html.match(/<a class="play"/g)).toHaveLength(1);
+    expect(html).toContain('<a class="play" href="index.webm" data-video data-vp="1280">');
+    expect(html).toContain('<strong>1</strong><span>scroll video</span>');
+  });
+
+  it('summarises what was learned about each page', () => {
+    const html = renderRunReport(
+      manifest([
+        {
+          url: 'https://example.com/',
+          viewport: 1280,
+          files: ['index.png'],
+          page: {
+            status: 200,
+            loadMs: 300,
+            title: 'Home',
+            wordCount: 1240,
+            description: 'Welcome page',
+            h1: 'Hello',
+            h1Count: 2,
+            links: { internal: 12, external: 3 },
+            images: { total: 8, missingAlt: 2, broken: 1 },
+            consoleErrors: { count: 2, messages: ['boom', 'bang'] },
+          },
+        },
+        { url: 'https://example.com/gone', viewport: 1280, files: ['gone.png'], page: { status: 404, loadMs: 100 } },
+        { url: 'https://example.com/ok', viewport: 1280, files: ['ok.png'], page: { status: 200, loadMs: 200 } },
+      ]),
+    );
+
+    expect(html).toContain('<li class="ok">200</li><li>300 ms</li><li>1,240 words</li>');
+    expect(html).toContain('<li class="warn">2 console errors</li>');
+    expect(html).toContain('<li class="warn">1 broken image</li>');
+    expect(html).toContain('<li class="bad">404</li>');
+    expect(html).toContain('<dt>Main heading</dt><dd>Hello (2 H1s on the page)</dd>');
+    expect(html).toContain('<dt>Images</dt><dd>8 total, 2 missing alt text, 1 broken</dd>');
+    expect(html).toContain('<li>boom</li><li>bang</li>');
+    // Summary: median of 300, 100 and 200, and two pages flagged
+    expect(html).toContain('<strong>200 ms</strong><span>median load time</span>');
+    expect(html).toContain('<li class="flag"><strong>2</strong><span>pages with issues</span></li>');
+    expect(html).toContain('Issues only (2)');
+    expect(html.match(/<article class="card"[^>]* data-issues>/g)).toHaveLength(2);
+  });
+
+  it('leaves out the issue filter and facts when a run has none', () => {
+    const html = renderRunReport(manifest([{ url: 'https://example.com/', viewport: 1280, files: ['index.png'] }]));
+    expect(html).not.toContain('id="issues"');
+    expect(html).not.toContain('with issues');
+    expect(html).not.toContain('<details>');
   });
 
   it('escapes text and encodes file links', () => {
@@ -139,7 +193,7 @@ describe('writeRunReport', () => {
 
     // A tall page is scaled to preview width and cropped to its top
     const tall = await sharp(join(dir, 'thumbs', '1280', 'index.jpg')).metadata();
-    expect([tall.width, tall.height, tall.format]).toEqual([480, 600, 'jpeg']);
+    expect([tall.width, tall.height, tall.format]).toEqual([720, 450, 'jpeg']);
     // A small screenshot is never enlarged
     const small = await sharp(join(dir, 'thumbs', 'small.jpg')).metadata();
     expect([small.width, small.height]).toEqual([200, 100]);
@@ -156,5 +210,10 @@ describe('writeRunReport', () => {
   it('thumbnails keep their size small', async () => {
     const thumb = await makeThumbnail(await png(1280, 3000));
     expect(thumb.length).toBeLessThan(50_000);
+  });
+
+  it('gives phone-width captures a tall preview', async () => {
+    const phone = await sharp(await makeThumbnail(await png(375, 3000), 375)).metadata();
+    expect([phone.width, phone.height]).toEqual([240, 480]);
   });
 });

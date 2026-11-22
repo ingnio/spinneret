@@ -244,7 +244,7 @@ describe('report use of page facts', () => {
     });
 
     expect(html).toContain('<p class="page-title">Home &lt;Example&gt;</p>');
-    expect(html).toContain('2 console errors · 1 failed request');
-    expect(html.match(/class="badge changed"/g)).toHaveLength(1);
+    expect(html).toContain('<li class="warn">2 console errors</li><li class="warn">1 failed request</li>');
+    expect(html.match(/<article class="card"[^>]* data-issues>/g)).toHaveLength(1);
   });
 });
