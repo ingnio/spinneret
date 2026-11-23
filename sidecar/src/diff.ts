@@ -10,6 +10,7 @@ import pixelmatch from 'pixelmatch';
 import { MANIFEST_FILENAME, entryKey, parseManifest, type Manifest, type ManifestEntry } from './manifest.js';
 import type { PageFacts } from './facts.js';
 import { renderDiffReport } from './diff-report.js';
+import { checkPage, checkRun, type CheckFailure, type CheckOptions, type CheckResult } from './checks.js';
 
 /** A rectangle of the page where pixels differ, in image pixels. */
 export interface Region {
@@ -387,6 +388,8 @@ export interface DiffResult {
   matchedBy: 'url' | 'path';
   pages: PageDiff[];
   counts: Record<PageStatus, number>;
+  /** Fail conditions that were asked for, and which of them were hit. */
+  checks?: CheckResult;
 }
 
 export interface DiffOptions extends CompareOptions {
@@ -407,6 +410,8 @@ export interface DiffOptions extends CompareOptions {
    */
   threshold?: number;
   onProgress?: (done: number, total: number, page: PageDiff) => void;
+  /** Fail conditions to evaluate. Left out, nothing is checked. */
+  checks?: CheckOptions;
 }
 
 export class DiffError extends Error {}
@@ -511,6 +516,10 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
 
   const keys = [...new Set([...newByKey.keys(), ...oldByKey.keys()])];
   const pages: PageDiff[] = [];
+  const rules = new Set(opts.checks?.failOn ?? []);
+  const pageFailures: CheckFailure[] = [];
+  // Compared across two hosts, a page's own host is not part of what it says
+  const factsOf = (e: ManifestEntry) => (matchedBy === 'path' ? withoutOwnHost(e) : e.page);
   const usedNames = new Set<string>();
   const unique = (name: string): string => {
     let candidate = name;
@@ -540,6 +549,10 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
       regions: [],
       factChanges: [],
     };
+
+    if (after && rules.size > 0) {
+      pageFailures.push(...checkPage(rules, entry.url, before ? (factsOf(before) ?? {}) : undefined, factsOf(after)));
+    }
 
     if (!before || !after) {
       page.status = before ? 'removed' : 'added';
@@ -600,10 +613,7 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
       }
 
       page.visualChange = isChange(page.changedPixels, page.ratio) || page.sizeChanged;
-      page.factChanges =
-        matchedBy === 'path'
-          ? compareFacts(withoutOwnHost(before), withoutOwnHost(after))
-          : compareFacts(before.page, after.page);
+      page.factChanges = compareFacts(factsOf(before), factsOf(after));
       const factsMatter = page.factChanges.some((c) => c.kind !== 'info');
       if (page.visualChange || factsMatter) page.status = 'changed';
       // Context-only differences are not worth reporting on an unchanged page
@@ -635,6 +645,7 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
     matchedBy,
     pages,
     counts,
+    ...(opts.checks ? { checks: checkRun(opts.checks, pages, pageFailures) } : {}),
   };
 
   await writeFile(result.reportFile, renderDiffReport(result, { oldName: basename(oldDir), newName: basename(newDir) }));

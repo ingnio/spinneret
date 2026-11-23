@@ -89,6 +89,20 @@ function cardStatus(pages: PageDiff[]): PageStatus {
   return 'changed';
 }
 
+/** The fail conditions that were asked for: which were hit, or that all passed. */
+function checksBlock(result: DiffResult, showHost: boolean): string {
+  if (!result.checks) return '';
+  const { failures } = result.checks;
+  if (failures.length === 0) return '<section class="checks ok"><h2>All checks passed</h2></section>';
+  const items = failures
+    .map(
+      (f) =>
+        `<li><b>${esc(f.rule)}</b> ${f.url ? `<code>${esc(pagePath(f.url, showHost))}</code> ` : ''}${esc(f.message)}</li>`,
+    )
+    .join('');
+  return `<section class="checks"><h2>${failures.length} check${failures.length === 1 ? '' : 's'} failed</h2><ul>${items}</ul></section>`;
+}
+
 function card(url: string, pages: PageDiff[], result: DiffResult, showHost: boolean): string {
   const status = cardStatus(pages);
   const title = pages.map((p) => p.title).find((t) => t);
@@ -182,6 +196,12 @@ h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; margin: 0; over
 .stats span { color: var(--muted); font-size: .85rem; }
 .stats .changed strong { color: var(--changed); } .stats .added strong { color: var(--added); } .stats .removed strong { color: var(--removed); }
 .rule { color: var(--muted); font-size: .85rem; margin: .9rem 0 0; }
+.checks { margin: 1.25rem 0 0; padding: .9rem 1.1rem; border-radius: 10px; border: 1px solid var(--removed); background: var(--removed-bg); }
+.checks.ok { border-color: var(--added); background: var(--added-bg); }
+.checks h2 { margin: 0; font-size: 1rem; }
+.checks ul { margin: .6rem 0 0; padding: 0; list-style: none; display: grid; gap: .35rem; font-size: .9rem; }
+.checks li b { display: inline-block; min-width: 6.5rem; color: var(--removed); font-weight: 650; }
+.checks li code { font-family: ui-monospace, Consolas, monospace; }
 
 .bar { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .bar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-top: .75rem; padding-bottom: .75rem; }
@@ -501,8 +521,19 @@ export function renderDiffReport(result: DiffResult, names: { oldName: string; n
       // Listed by its raw text instead
     }
   }
-  const showHost = hosts.size > 1;
-  const siteName = hosts.size === 1 ? [...hosts][0] : hosts.size === 0 ? 'Comparison' : `${hosts.size} sites`;
+  // Two runs paired by path are one site seen on two hosts: name it by the
+  // newer host and leave hosts out of the page list
+  let newHost = '';
+  if (result.matchedBy === 'path') {
+    const fromNewRun = result.pages.find((p) => p.after.length > 0);
+    try {
+      newHost = fromNewRun ? new URL(fromNewRun.url).host : '';
+    } catch {
+      // Falls back to counting hosts below
+    }
+  }
+  const showHost = hosts.size > 1 && !newHost;
+  const siteName = newHost || (hosts.size === 1 ? [...hosts][0] : hosts.size === 0 ? 'Comparison' : `${hosts.size} sites`);
 
   const groups = [...byUrl.entries()].map(([url, pages]) => ({ url, pages, status: cardStatus(pages) }));
   const tally: Record<PageStatus, number> = { changed: 0, added: 0, removed: 0, unchanged: 0 };
@@ -556,6 +587,7 @@ export function renderDiffReport(result: DiffResult, names: { oldName: string; n
   <li><strong>${tally.unchanged}</strong><span>unchanged</span></li>
 </ul>
 <p class="rule">${rule}</p>
+${checksBlock(result, showHost)}
 </div></div>
 <div class="bar"><div class="wrap">
   <input id="filter" type="search" placeholder="Filter by address or title…" aria-label="Filter pages by address or title">

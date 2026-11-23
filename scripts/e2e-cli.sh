@@ -55,4 +55,18 @@ node -e '
 grep -q 'tests="10" failures="6"' results.xml || { echo "FAIL: results.xml should report 6 failing cases of 10"; exit 1; }
 grep -q '3 of 5 pages differ' summary.md || { echo "FAIL: summary.md headline is wrong"; exit 1; }
 [ -f after/diff-report/index.html ] || { echo "FAIL: no HTML report"; exit 1; }
+
+echo "--- fail conditions"
+# The release breaks nothing, so these pass and the exit code stays "pages differ"
+set +e
+$SPINNERET diff before after --no-config -q -o checks-pass --fail-on errors,status,noindex,empty
+PASSING=$?
+# It does drop a page, which "removed" is there to catch
+$SPINNERET diff before after --no-config -q -o checks-fail --fail-on removed 2> checks.txt
+FAILING=$?
+set -e
+cat checks.txt
+[ "$PASSING" = "1" ] || { echo "FAIL: passing checks should leave exit code 1, got $PASSING"; exit 1; }
+[ "$FAILING" = "4" ] || { echo "FAIL: a failed check should exit 4, got $FAILING"; exit 1; }
+grep -q 'FAIL removed .*/legacy: Page is gone' checks.txt || { echo "FAIL: the removed page was not named"; exit 1; }
 echo "PASS"

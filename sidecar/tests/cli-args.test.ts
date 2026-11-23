@@ -143,6 +143,7 @@ describe('parseDiffArgs', () => {
       quiet: false,
       summaryFile: null,
       junitFile: null,
+      checks: null,
     });
   });
 

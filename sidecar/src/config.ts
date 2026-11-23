@@ -49,6 +49,9 @@ const DIFF_KEYS: Record<string, 'boolean' | 'value' | 'list' | 'widths'> = {
   threshold: 'value',
   summary: 'value',
   junit: 'value',
+  'fail-on': 'list',
+  protect: 'list',
+  'max-changed': 'value',
   json: 'boolean',
   quiet: 'boolean',
 };

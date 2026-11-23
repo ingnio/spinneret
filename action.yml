@@ -34,6 +34,14 @@ inputs:
     description: Fail the step when pages differ. Set to "false" to report only.
     required: false
     default: 'true'
+  fail-on:
+    description: Conditions that always fail the step, whatever fail-on-diff says, as a comma-separated list (errors, status, removed, redirects, noindex, empty) or "all".
+    required: false
+    default: ''
+  diff-args:
+    description: Extra options for the comparison (for example "--protect /checkout --max-changed 20 --threshold 0.1").
+    required: false
+    default: ''
   upload-artifact:
     description: Upload the captures and report as a build artifact.
     required: false
@@ -56,6 +64,9 @@ outputs:
   removed:
     description: Number of pages only in the baseline.
     value: ${{ steps.run.outputs.removed }}
+  checks-failed:
+    description: '"true" when a fail-on, --protect or --max-changed condition was hit.'
+    value: ${{ steps.run.outputs.checks-failed }}
   report-dir:
     description: Folder holding the comparison report (index.html), or the capture's own report when there was no baseline.
     value: ${{ steps.run.outputs.report-dir }}
@@ -110,6 +121,8 @@ runs:
         SPIN_ARGS: ${{ inputs.args }}
         SPIN_OUT: ${{ inputs.output-dir }}
         SPIN_FAIL_ON_DIFF: ${{ inputs.fail-on-diff }}
+        SPIN_FAIL_ON: ${{ inputs.fail-on }}
+        SPIN_DIFF_ARGS: ${{ inputs.diff-args }}
       run: |
         spinneret() { node "$GITHUB_ACTION_PATH/sidecar/.action/spinneret.mjs" "$@"; }
         config=()
@@ -138,19 +151,23 @@ runs:
 
         if [ -z "$SPIN_BASELINE_DIR" ]; then
           echo "differs=false" >> "$GITHUB_OUTPUT"
+          echo "checks-failed=false" >> "$GITHUB_OUTPUT"
           echo "report-dir=$SPIN_OUT/current" >> "$GITHUB_OUTPUT"
           echo "No baseline was given, so there is nothing to compare. The capture is in $SPIN_OUT/current."
           exit 0
         fi
 
+        checks=()
+        if [ -n "$SPIN_FAIL_ON" ]; then checks=(--fail-on "$SPIN_FAIL_ON"); fi
+
         echo "::group::Compare"
         set +e
-        spinneret diff "$SPIN_BASELINE_DIR" "$SPIN_OUT/current" "${config[@]}" \
+        spinneret diff "$SPIN_BASELINE_DIR" "$SPIN_OUT/current" "${config[@]}" "${checks[@]}" $SPIN_DIFF_ARGS \
           -o "$SPIN_OUT/diff" --summary "$SPIN_OUT/summary.md" --junit "$SPIN_OUT/results.xml" --json > "$SPIN_OUT/diff-result.json"
         code=$?
         set -e
         echo "::endgroup::"
-        if [ "$code" != "0" ] && [ "$code" != "1" ]; then
+        if [ "$code" != "0" ] && [ "$code" != "1" ] && [ "$code" != "4" ]; then
           echo "::error::The runs could not be compared (exit code $code)."
           exit "$code"
         fi
@@ -163,6 +180,15 @@ runs:
           for (const [k, v] of Object.entries(pages)) console.log(k + "=" + v.size);
         ' "$SPIN_OUT/diff-result.json" >> "$GITHUB_OUTPUT"
         echo "report-dir=$SPIN_OUT/diff" >> "$GITHUB_OUTPUT"
+
+        if [ "$code" = "4" ]; then
+          # A fail condition was hit: this fails the step whatever fail-on-diff says
+          echo "differs=true" >> "$GITHUB_OUTPUT"
+          echo "checks-failed=true" >> "$GITHUB_OUTPUT"
+          echo "::error::A fail condition was hit. See the job summary and the uploaded report."
+          exit 1
+        fi
+        echo "checks-failed=false" >> "$GITHUB_OUTPUT"
 
         if [ "$code" = "1" ]; then
           echo "differs=true" >> "$GITHUB_OUTPUT"

@@ -36,6 +36,25 @@ npx spinneret diff production preview --summary summary.md --junit results.xml
 
 Fonts and text rendering differ between operating systems, so capture both runs on the same kind of machine.
 
+## Stop a release on real breakage
+
+A page that looks different is a reason to review, not a failure. `--fail-on` names the things a release should never do, and makes `diff` exit with `4` when one happens:
+
+```bash
+npx spinneret diff production preview --fail-on errors,status,removed,noindex,empty
+```
+
+| Check | Fails when |
+|---|---|
+| `errors` | A page has more console errors, failed requests or broken images than before |
+| `status` | A page that answered normally now answers 4xx or 5xx |
+| `removed` | A page is gone |
+| `redirects` | A page now redirects, or redirects somewhere new |
+| `noindex` | A page is newly marked `noindex` |
+| `empty` | A page lost its title, its main heading or most of its text |
+
+`--protect /checkout` fails if a named path changes at all, and `--max-changed 20` fails when more pages differ than that.
+
 ## Settings file
 
 Options can live in `spinneret.json` in the folder you run from, instead of on the command line. Keys are the long option names:

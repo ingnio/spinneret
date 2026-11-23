@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { CookieParam, CrawlCommand, ScreenshotCommand } from './protocol.js';
+import { parseFailOn, type CheckOptions } from './checks.js';
 
 export const HELP_TEXT = `Spinneret — crawl a website and capture full-page screenshots.
 
@@ -66,6 +67,18 @@ Comparing runs (spinneret diff):
                              differing pixels, for noisy sites (default: 0).
                              A page with 20 or fewer differing pixels always
                              counts as unchanged, unless its text changed.
+      --fail-on <checks>     Fail on things a release should never do, as a
+                             comma-separated list, or "all":
+                               errors     new console errors, failed requests
+                                          or broken images
+                               status     a page that now answers 4xx or 5xx
+                               removed    a page that is gone
+                               redirects  a page that now redirects elsewhere
+                               noindex    a page newly marked noindex
+                               empty      a page that lost its title, main
+                                          heading or most of its text
+      --protect <pattern>    A path that must not change at all (repeatable)
+      --max-changed <n>      Fail when more than this many pages differ
       --summary <file>       Also write a Markdown summary, for a pull request
                              or a build's summary page
       --junit <file>         Also write JUnit XML, one test case per page
@@ -75,7 +88,8 @@ Comparing runs (spinneret diff):
   Runs of the same site on two different hosts (production and a preview
   deployment) are matched by path.
   Exit codes: 0 no differences, 1 differences found, 2 invalid usage,
-  3 the runs could not be compared.
+  3 the runs could not be compared, 4 a --fail-on, --protect or
+  --max-changed condition was hit (whatever else differs).
 
 Getting the browser (spinneret install):
   Spinneret downloads its browser the first time it needs it. In a build
@@ -99,6 +113,7 @@ Examples:
   spinneret https://example.com/docs/ --include /docs/ --max-pages 50 --json
   spinneret diff shots-monday shots-friday
   spinneret diff before after --summary summary.md --junit results.xml
+  spinneret diff production staging --fail-on errors,status,removed
 `;
 
 /** Thrown for bad command lines; the runner prints the message and exits 2. */
@@ -312,6 +327,8 @@ export interface DiffCliOptions {
   summaryFile: string | null;
   /** Where to write JUnit XML, if asked for. */
   junitFile: string | null;
+  /** Fail conditions to evaluate; null when none were asked for. */
+  checks: CheckOptions | null;
 }
 
 /** Parses the arguments that follow `spinneret diff`. */
@@ -326,6 +343,9 @@ export function parseDiffArgs(argv: string[], defaultArgs: string[] = []): DiffC
         threshold: { type: 'string' },
         summary: { type: 'string' },
         junit: { type: 'string' },
+        'fail-on': { type: 'string', multiple: true },
+        protect: { type: 'string', multiple: true },
+        'max-changed': { type: 'string' },
         json: { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
@@ -336,7 +356,7 @@ export function parseDiffArgs(argv: string[], defaultArgs: string[] = []): DiffC
   }
 
   const { values, positionals } = parsed;
-  const base = { oldDir: '', newDir: '', outDir: null, threshold: 0, json: false, quiet: false, summaryFile: null, junitFile: null };
+  const base = { oldDir: '', newDir: '', outDir: null, threshold: 0, json: false, quiet: false, summaryFile: null, junitFile: null, checks: null };
   if (values.help) return { help: true, ...base };
 
   if (positionals.length !== 2) {
@@ -352,6 +372,16 @@ export function parseDiffArgs(argv: string[], defaultArgs: string[] = []): DiffC
     threshold = pct / 100;
   }
 
+  let failOn;
+  try {
+    failOn = parseFailOn(values['fail-on'] ?? []);
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err));
+  }
+  const protect = (values.protect ?? []).map((p) => p.trim()).filter((p) => p.length > 0);
+  const maxChanged = wholeNumber(values['max-changed'], '--max-changed', 0) ?? null;
+  const checks = failOn.length > 0 || protect.length > 0 || maxChanged !== null ? { failOn, protect, maxChanged } : null;
+
   return {
     help: false,
     oldDir: positionals[0],
@@ -362,6 +392,7 @@ export function parseDiffArgs(argv: string[], defaultArgs: string[] = []): DiffC
     quiet: Boolean(values.quiet),
     summaryFile: values.summary ?? null,
     junitFile: values.junit ?? null,
+    checks,
   };
 }
 

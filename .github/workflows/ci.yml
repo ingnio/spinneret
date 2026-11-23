@@ -94,6 +94,8 @@ jobs:
           url: http://127.0.0.1:8792/
           args: --screenshot-delay 0
           fail-on-diff: 'false'
+          # Nothing in the fixture's release breaks a page, so these pass
+          fail-on: errors,status,noindex,empty
           artifact-name: spinneret-report-ci
       - name: Check what the action reported
         run: |
@@ -102,4 +104,5 @@ jobs:
           test "${{ steps.diff.outputs.changed }}" = "1"
           test "${{ steps.diff.outputs.added }}" = "1"
           test "${{ steps.diff.outputs.removed }}" = "1"
+          test "${{ steps.diff.outputs.checks-failed }}" = "false"
           test -f "${{ steps.diff.outputs.report-dir }}/index.html"

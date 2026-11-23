@@ -185,7 +185,7 @@ spinneret diff before after
 
 A page counts as changed when more than 20 pixels differ, its size changed, or what was recorded about it changed: its text, title, main heading, status, or its console errors and failed requests. Anti-aliasing and barely visible colour shifts are ignored, and animations are frozen during capture so an unchanged page produces an identical image each time. For sites with content that varies between visits, hide it with **Hide Elements** in both runs, or raise the bar with `--threshold <percent>`.
 
-The exit code is `0` when nothing differs, `1` when something does, `2` for an invalid command line and `3` if the runs can't be compared, so `spinneret diff` can gate a deploy script. Both runs must have been captured by a version of Spinneret that writes the manifest.
+The exit code is `0` when nothing differs, `1` when something does, `2` for an invalid command line, `3` if the runs can't be compared and `4` when a [fail condition](#a-useful-passfail-gate) was hit, so `spinneret diff` can gate a deploy script. Both runs must have been captured by a version of Spinneret that writes the manifest.
 
 A change that shifts everything below it, such as a new banner at the top, shows as a large difference because the comparison is pixel by pixel.
 
@@ -222,6 +222,56 @@ Capturing both in the same job also keeps the comparison fair: fonts and text re
 - `--summary <file>` writes a Markdown summary of what differs, ready for a pull request comment or a job's summary page.
 - `--junit <file>` writes JUnit XML with one test case per page and width, so a CI system lists changed pages the way it lists failing tests.
 
+### A useful pass/fail gate
+
+"A pixel changed" is not a failure: most releases are meant to change something. A gate works better as two questions. Did the release break anything, which a pipeline can answer by itself? And do the pages that look different look right, which needs a person?
+
+`--fail-on` answers the first. It names things a release should never do:
+
+| Check | Fails when |
+|---|---|
+| `errors` | A page has more console errors, failed requests or broken images than before |
+| `status` | A page that answered normally now answers 4xx or 5xx |
+| `removed` | A page is gone |
+| `redirects` | A page now redirects, or redirects somewhere new |
+| `noindex` | A page is newly marked `noindex`, which removes it from search results |
+| `empty` | A page lost its title, its main heading, or at least 80% of its text |
+
+```bash
+spinneret diff production staging --fail-on errors,status,removed
+```
+
+Use `--fail-on all` for every check. Two more conditions take a value:
+
+- `--protect <pattern>` names a path that must not change at all in this release, such as `/checkout` or `/legal/`. It can be repeated, and uses the same patterns as `--include`.
+- `--max-changed <n>` fails when more than `n` pages differ. One broken stylesheet otherwise reads as fifty separate changes.
+
+When any of these is hit, `spinneret diff` lists what failed and exits with `4`, whatever else differs. Exit code `1` then means only "pages look different", which is the cue for a review rather than a failure. Failed checks are also listed at the top of the HTML report and the Markdown summary, and as their own suite in the JUnit file.
+
+Checks compare a page with itself in the older run, so a problem that was already there does not fail the release that happens to follow it. A page that is new in this run is still held to `errors` and `status`.
+
+In Azure Pipelines, for example, the two questions become a step that fails and a review that only appears when needed:
+
+```yaml
+- script: |
+    spinneret https://www.example.com -o out/production
+    spinneret https://example-staging.azurewebsites.net -o out/staging
+    spinneret diff out/production out/staging -o out/diff \
+      --fail-on errors,status,removed,noindex,empty \
+      --summary out/summary.md --junit out/results.xml
+    code=$?
+    echo "##vso[task.uploadsummary]$(System.DefaultWorkingDirectory)/out/summary.md"
+    if [ $code -eq 1 ]; then
+      echo "##vso[task.setvariable variable=differs;isOutput=true]true"
+      exit 0        # pages look different: ask a person, below
+    fi
+    exit $code      # 0 passes; 4 (a check failed) and anything else fails the job
+  name: diff
+  displayName: Compare staging with production
+```
+
+A following agentless job with a `ManualValidation@1` task, conditioned on `dependencies.<job>.outputs['diff.differs']` being `true`, then pauses the release for approval only when there is something to look at. Publish `out/` as a pipeline artifact so the reviewer can open `diff/index.html`.
+
 ### Settings file
 
 Options can live in a `spinneret.json` in the folder the command runs from, rather than being repeated in every script. Keys are the long option names, written as on the command line (`"max-pages"`) or in camelCase (`"maxPages"`):
@@ -233,7 +283,7 @@ Options can live in a `spinneret.json` in the folder the command runs from, rath
   "maxPages": 200,
   "exclude": ["/blog/", "/tag/"],
   "hide": ["#chat-widget"],
-  "diff": { "threshold": 0.1 }
+  "diff": { "threshold": 0.1, "failOn": ["errors", "status", "removed"], "protect": ["/checkout"] }
 }
 ```
 
@@ -268,10 +318,12 @@ jobs:
 | `args` | | Extra options for both captures |
 | `output-dir` | `spinneret-output` | Where captures and the report are written |
 | `fail-on-diff` | `true` | Fail the step when pages differ; `false` reports only |
+| `fail-on` | | [Fail conditions](#a-useful-passfail-gate) that always fail the step, such as `errors,status,removed` |
+| `diff-args` | | Extra options for the comparison, such as `--protect /checkout` |
 | `upload-artifact` | `true` | Upload the captures and report |
 | `artifact-name` | `spinneret-report` | Name of the uploaded artifact |
 
-Outputs are `differs` (`true` or `false`), `changed`, `added` and `removed` (page counts) and `report-dir`. For a site behind a login, set `SPINNERET_LOGIN_PASSWORD` from a secret in the step's `env` and pass `--login-url` and `--login-user` in `args`.
+Outputs are `differs` and `checks-failed` (`true` or `false`), `changed`, `added` and `removed` (page counts) and `report-dir`. Setting `fail-on-diff: 'false'` together with `fail-on` gives a job that stops on real breakage and only reports pages that look different. For a site behind a login, set `SPINNERET_LOGIN_PASSWORD` from a secret in the step's `env` and pass `--login-url` and `--login-user` in `args`.
 
 The action builds the tool from its own source, so it does not depend on the npm package being published. The `v0` tag has to exist in this repository for `ingnio/spinneret@v0` to resolve.
 

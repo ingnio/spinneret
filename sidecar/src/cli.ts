@@ -224,6 +224,7 @@ async function runDiff(opts: DiffCliOptions): Promise<number> {
       newDir: opts.newDir,
       reportDir: opts.outDir ?? undefined,
       threshold: opts.threshold,
+      ...(opts.checks ? { checks: opts.checks } : {}),
       onProgress: (done, total, page) => {
         const detail = page.status === 'changed' ? ` (${(page.ratio * 100).toFixed(2)}%)` : '';
         progress(`  [${done}/${total}] ${page.status}${detail} ${page.url} @${page.viewport}px`);
@@ -254,6 +255,17 @@ async function runDiff(opts: DiffCliOptions): Promise<number> {
     return 3;
   }
   process.stdout.write((opts.json ? JSON.stringify(result, null, 2) : result.reportFile) + '\n');
+
+  // A fail condition outranks "pages differ": it is the thing to stop a release on
+  const failures = result.checks?.failures ?? [];
+  if (failures.length > 0) {
+    process.stderr.write(`${failures.length} check${failures.length === 1 ? '' : 's'} failed:\n`);
+    for (const failure of failures) {
+      process.stderr.write(`  FAIL ${failure.rule}${failure.url ? ` ${failure.url}` : ''}: ${failure.message}\n`);
+    }
+    return 4;
+  }
+  if (result.checks && !opts.quiet) process.stderr.write('All checks passed.\n');
   return counts.changed + counts.added + counts.removed > 0 ? 1 : 0;
 }
 

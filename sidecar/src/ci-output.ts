@@ -55,6 +55,20 @@ const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '
 /** At most this many differing pages are listed; the report has the rest. */
 const SUMMARY_LIMIT = 50;
 
+/** The fail conditions that were hit, or a line saying none were. */
+function checksSection(result: DiffResult): string[] {
+  if (!result.checks) return [];
+  const { failures } = result.checks;
+  if (failures.length === 0) return ['**Checks passed.**', ''];
+  const lines = [`### ${failures.length} check${failures.length === 1 ? '' : 's'} failed`, '', '| Check | Page | Problem |', '| --- | --- | --- |'];
+  for (const failure of failures.slice(0, SUMMARY_LIMIT)) {
+    lines.push(`| ${failure.rule} | ${failure.url ? `\`${cell(pathOf(failure.url))}\`` : ''} | ${cell(failure.message)} |`);
+  }
+  if (failures.length > SUMMARY_LIMIT) lines.push('', `…and ${failures.length - SUMMARY_LIMIT} more.`);
+  lines.push('');
+  return lines;
+}
+
 export function renderMarkdownSummary(result: DiffResult): string {
   const groups = byAddress(result);
   const differing = groups.filter((g) => g.status !== 'unchanged');
@@ -62,6 +76,7 @@ export function renderMarkdownSummary(result: DiffResult): string {
   const lines: string[] = [];
 
   lines.push('## Spinneret visual comparison', '');
+  lines.push(...checksSection(result));
   if (differing.length === 0) {
     lines.push(`No differences across ${plural(groups.length, 'page')}.`, '');
     return lines.join('\n');
@@ -105,7 +120,10 @@ const xml = (text: string) =>
 export function renderJUnit(result: DiffResult): string {
   const failures = result.pages.filter((p) => p.status !== 'unchanged').length;
   const lines: string[] = ['<?xml version="1.0" encoding="UTF-8"?>'];
-  lines.push(`<testsuites name="Spinneret visual comparison" tests="${result.pages.length}" failures="${failures}">`);
+  // Filled in at the end, once the checks suite has been counted too
+  const rootAt = lines.push('') - 1;
+  let totalTests = result.pages.length;
+  let totalFailures = failures;
   lines.push(
     `  <testsuite name="spinneret diff" tests="${result.pages.length}" failures="${failures}" errors="0" skipped="0" timestamp="${xml(result.newCapturedAt)}">`,
   );
@@ -126,6 +144,30 @@ export function renderJUnit(result: DiffResult): string {
     lines.push(`      <failure type="${page.status}" message="${xml(message)}">${xml(page.url)}</failure>`);
     lines.push('    </testcase>');
   }
-  lines.push('  </testsuite>', '</testsuites>', '');
+  lines.push('  </testsuite>');
+
+  // The fail conditions get a suite of their own, so they stand apart from
+  // pages that merely look different
+  if (result.checks) {
+    const { failures, options } = result.checks;
+    const asked = [...options.failOn, ...(options.protect.length > 0 ? ['protect'] : []), ...(options.maxChanged !== null ? ['max-changed'] : [])];
+    const passed = asked.filter((rule) => !failures.some((f) => f.rule === rule));
+    totalTests += failures.length + passed.length;
+    totalFailures += failures.length;
+    lines.push(
+      `  <testsuite name="spinneret checks" tests="${failures.length + passed.length}" failures="${failures.length}" errors="0" skipped="0" timestamp="${xml(result.newCapturedAt)}">`,
+    );
+    for (const rule of passed) lines.push(`    <testcase classname="spinneret.checks" name="${xml(rule)}"/>`);
+    for (const failure of failures) {
+      const name = `${failure.rule}${failure.url ? ` ${pathOf(failure.url)}` : ''}`;
+      lines.push(`    <testcase classname="spinneret.checks" name="${xml(name)}">`);
+      lines.push(`      <failure type="${xml(failure.rule)}" message="${xml(failure.message)}">${xml(failure.url)}</failure>`);
+      lines.push('    </testcase>');
+    }
+    lines.push('  </testsuite>');
+  }
+
+  lines[rootAt] = `<testsuites name="Spinneret visual comparison" tests="${totalTests}" failures="${totalFailures}">`;
+  lines.push('</testsuites>', '');
   return lines.join('\n');
 }
