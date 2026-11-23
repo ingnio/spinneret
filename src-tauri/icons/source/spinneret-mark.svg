@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Spider-only Spinneret mark for the smallest sizes (16 and 24px).
+       See scripts/build-small-icons.py for which logo is used at each size. -->
+  <defs>
+    <radialGradient id="disc" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#11505e"/>
+      <stop offset="1" stop-color="#04181d"/>
+    </radialGradient>
+  </defs>
+  <circle cx="256" cy="256" r="232" fill="url(#disc)" stroke="#3ad9e8" stroke-width="30"/>
+  <g fill="none" stroke="#d6fbff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <!-- right legs -->
+    <path d="M280 268 L340 112 L406 166"/>
+    <path d="M288 280 L398 200 L438 270"/>
+    <path d="M288 294 L394 314 L422 390"/>
+    <path d="M278 308 L334 372 L330 434"/>
+    <!-- left legs -->
+    <path d="M232 268 L172 112 L106 166"/>
+    <path d="M224 280 L114 200 L74 270"/>
+    <path d="M224 294 L118 314 L90 390"/>
+    <path d="M234 308 L178 372 L182 434"/>
+  </g>
+  <g fill="#d6fbff">
+    <ellipse cx="256" cy="172" rx="54" ry="62"/>
+    <circle cx="256" cy="284" r="40"/>
+  </g>
+</svg>
