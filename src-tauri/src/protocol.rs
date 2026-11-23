@@ -95,6 +95,17 @@ pub enum SidecarCommand {
     CancelScreenshots {
         id: String,
     },
+    ListRuns {
+        id: String,
+        dir: String,
+    },
+    Diff {
+        id: String,
+        #[serde(rename = "oldDir")]
+        old_dir: String,
+        #[serde(rename = "newDir")]
+        new_dir: String,
+    },
 }
 
 // --- Inbound responses (Sidecar → Tauri) ---
@@ -136,6 +147,30 @@ pub enum SidecarResponse {
         status: String,
         file: Option<String>,
         error: Option<String>,
+    },
+    ScreenshotStarted {
+        id: String,
+        url: String,
+        viewport: Option<u32>,
+    },
+    Runs {
+        id: String,
+        dir: String,
+        runs: serde_json::Value,
+    },
+    DiffProgress {
+        id: String,
+        done: u32,
+        total: u32,
+    },
+    DiffComplete {
+        id: String,
+        #[serde(rename = "reportFile")]
+        report_file: String,
+        changed: u32,
+        added: u32,
+        removed: u32,
+        unchanged: u32,
     },
     ScreenshotComplete {
         id: String,

@@ -41,6 +41,7 @@ const validators: { [K in keyof PersistedSettings]: (v: unknown) => v is Persist
   scrollBeforeCapture: isBoolean,
   hideCookieBanners: isBoolean,
   hideSelectors: isString,
+  outputBaseDir: isString,
 };
 
 const persistedKeys = Object.keys(validators) as (keyof PersistedSettings)[];

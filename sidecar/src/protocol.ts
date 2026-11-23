@@ -86,7 +86,30 @@ export interface CancelScreenshotsCommand {
   type: 'cancel-screenshots';
 }
 
-export type Command = PingCommand | PrepareCommand | CrawlCommand | ScreenshotCommand | CancelCrawlCommand | CancelScreenshotsCommand;
+/** Lists the capture runs kept directly inside a folder. */
+export interface ListRunsCommand {
+  id: string;
+  type: 'list-runs';
+  dir: string;
+}
+
+/** Compares two runs and writes the comparison report into the newer one. */
+export interface DiffCommand {
+  id: string;
+  type: 'diff';
+  oldDir: string;
+  newDir: string;
+}
+
+export type Command =
+  | PingCommand
+  | PrepareCommand
+  | CrawlCommand
+  | ScreenshotCommand
+  | CancelCrawlCommand
+  | CancelScreenshotsCommand
+  | ListRunsCommand
+  | DiffCommand;
 
 // --- Outbound responses (Sidecar → Tauri) ---
 
@@ -131,6 +154,39 @@ export interface ScreenshotProgressResponse {
   status: 'done' | 'failed';
   file?: string;
   error?: string;
+}
+
+/** A page is being opened for its screenshot. Followed by its screenshot-progress. */
+export interface ScreenshotStartedResponse {
+  id: string;
+  type: 'screenshot-started';
+  url: string;
+  viewport?: number;
+}
+
+export interface RunsResponse {
+  id: string;
+  type: 'runs';
+  dir: string;
+  runs: import('./runs.js').RunInfo[];
+}
+
+export interface DiffProgressResponse {
+  id: string;
+  type: 'diff-progress';
+  done: number;
+  total: number;
+}
+
+export interface DiffCompleteResponse {
+  id: string;
+  type: 'diff-complete';
+  /** Full path of the comparison report. */
+  reportFile: string;
+  changed: number;
+  added: number;
+  removed: number;
+  unchanged: number;
 }
 
 export interface ScreenshotCompleteResponse {
@@ -190,6 +246,10 @@ export type Response =
   | PageUnreachableResponse
   | CrawlCompleteResponse
   | ScreenshotProgressResponse
+  | ScreenshotStartedResponse
+  | RunsResponse
+  | DiffProgressResponse
+  | DiffCompleteResponse
   | ScreenshotCompleteResponse
   | ScreenshotPdfResponse
   | ScreenshotVideoResponse
@@ -200,7 +260,16 @@ export type Response =
 
 // --- Parsing & Serialization ---
 
-const VALID_COMMAND_TYPES = new Set(['ping', 'prepare', 'crawl', 'screenshot', 'cancel-crawl', 'cancel-screenshots']);
+const VALID_COMMAND_TYPES = new Set([
+  'ping',
+  'prepare',
+  'crawl',
+  'screenshot',
+  'cancel-crawl',
+  'cancel-screenshots',
+  'list-runs',
+  'diff',
+]);
 
 export function parseCommand(line: string): Command {
   const parsed = JSON.parse(line);

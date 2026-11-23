@@ -119,6 +119,7 @@ In development (`npm run tauri dev`) the browser comes from Playwright's own cac
 | Viewports | Capture at desktop (1280), tablet (768), and/or mobile (375) widths |
 | Export PDF | Auto-generate a PDF of all screenshots |
 | HTML Report | Write `index.html` into the output folder: a gallery of the run with previews, a URL filter and links to the full screenshots (on by default) |
+| Runs Folder | Where runs are saved, each in its own folder named after the site and the time (`Spinneret` in your home folder by default, such as `C:\Users\you\Spinneret`, which sync services leave alone). The app says so when the folder is one that OneDrive, Dropbox, Google Drive or iCloud uploads |
 | Show Browser | Run Chromium visibly for debugging |
 | Login | Auto-fill username/password on a login page before crawling |
 | Cookies | Inject custom session cookies |
@@ -172,7 +173,11 @@ To log in before crawling, pass `--login-url` and `--login-user` and put the pas
 
 ## Comparing Two Runs
 
-Every capture writes a `manifest.json` recording which screenshot came from which page. With it, two captures of the same site can be compared, for example before and after a deploy:
+Every capture writes a `manifest.json` recording which screenshot came from which page. With it, two captures of the same site can be compared, for example before and after a deploy.
+
+In the app, a finished capture offers **Compare with the run of ...** when the runs folder holds an earlier run of the same site. **Past Runs** on the first screen lists every run in the runs folder; tick any two and choose **Compare**. Either way the comparison report opens in your browser.
+
+From the command line:
 
 ```bash
 spinneret https://example.com -o before
@@ -369,7 +374,8 @@ Neither is a judgement. A section is not labelled "pricing" and a page is not la
 ## Running the Tests
 
 ```bash
-cd sidecar && npm test
+npm test                  # the app's screens and logic
+cd sidecar && npm test    # crawling, capturing, comparing and the command line
 ```
 
 ## Responsible Use

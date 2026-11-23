@@ -60,11 +60,11 @@ describe('handleCommand', () => {
     expect(complete).toBeDefined();
   });
 
-  it('returns error for cancel-crawl when no crawl is active', async () => {
+  it('treats stopping when nothing is running as already done, not as an error', async () => {
+    // Happens when Stop is clicked just as the work finishes by itself
     const cmd: CancelCrawlCommand = { id: 'req-1', type: 'cancel-crawl' };
     await handleCommand(cmd, emit);
-    const msg = JSON.parse(emitted[0]);
-    expect(msg.type).toBe('error');
-    expect(msg.error).toContain('No active crawl');
+    await handleCommand({ id: 'req-2', type: 'cancel-screenshots' }, emit);
+    expect(emitted).toEqual([]);
   });
 });

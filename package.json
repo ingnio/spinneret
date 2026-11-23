@@ -17,6 +17,7 @@
     "build:all:offline": "node scripts/build-sidecar.mjs --bundle-browser && npm run tauri build",
     "cli": "npm --prefix sidecar run cli --",
     "preview": "vite preview",
+    "test": "vitest run",
     "tauri": "tauri",
     "build:npm": "node scripts/build-npm.mjs"
   },
@@ -28,10 +29,14 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "jsdom": "^26.1.0",
     "typescript": "~5.8.3",
-    "vite": "^7.0.4"
+    "vite": "^7.0.4",
+    "vitest": "^5.1.1"
   }
 }

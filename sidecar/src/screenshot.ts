@@ -119,6 +119,7 @@ export async function takeScreenshots(
 
     for (const url of cmd.urls) {
       if (signal?.aborted) break;
+      emit(serializeResponse({ id: cmd.id, type: 'screenshot-started', url, ...(multiViewport ? { viewport: vpWidth } : {}) }));
       const page = await deps.newPage();
       try {
         await page.setViewportSize({ width: vpWidth, height: VIEWPORT_HEIGHT });

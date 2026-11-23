@@ -8,6 +8,8 @@ import { crawl, type CrawlDeps } from './crawl.js';
 import { takeScreenshots, type ScreenshotDeps } from './screenshot.js';
 import { writeRunReport } from './run-report.js';
 import { installBrowser, isMissingBrowser, type SetupProgress } from './browsers.js';
+import { listRuns } from './runs.js';
+import { diffRuns } from './diff.js';
 
 function emit(line: string): void {
   process.stdout.write(line + '\n');
@@ -70,6 +72,13 @@ async function ensureBrowser(headless: boolean, onSetup?: (progress: SetupProgre
     onSetup?.({ stage: 'starting' });
     browser = await chromium.launch({ headless });
   }
+  const started = browser;
+  started.on('disconnected', () => {
+    if (browser !== started) return;
+    log('Browser closed or crashed; it will be started again when next needed.');
+    browser = null;
+    context = null;
+  });
   const userAgent = buildUserAgent(browser);
   context = await browser.newContext({
     userAgent,
@@ -299,11 +308,8 @@ export async function handleCommand(
     }
 
     case 'cancel-crawl':
-      if (activeCrawlAbort) {
-        activeCrawlAbort.abort();
-      } else {
-        send(serializeResponse({ id: cmd.id, type: 'error', error: 'No active crawl to cancel' }));
-      }
+      // Nothing to stop means it finished a moment ago, which is what was wanted
+      activeCrawlAbort?.abort();
       break;
 
     case 'screenshot': {
@@ -327,12 +333,36 @@ export async function handleCommand(
       break;
     }
 
-    case 'cancel-screenshots':
-      if (activeScreenshotAbort) {
-        activeScreenshotAbort.abort();
-      } else {
-        send(serializeResponse({ id: cmd.id, type: 'error', error: 'No active screenshots to cancel' }));
+    // Neither of these needs the browser: they read and compare files on disk
+    case 'list-runs':
+      send(serializeResponse({ id: cmd.id, type: 'runs', dir: cmd.dir, runs: await listRuns(cmd.dir) }));
+      break;
+
+    case 'diff':
+      try {
+        const result = await diffRuns({
+          oldDir: cmd.oldDir,
+          newDir: cmd.newDir,
+          onProgress: (done, total) => send(serializeResponse({ id: cmd.id, type: 'diff-progress', done, total })),
+        });
+        // Counted in pages, as a person would: a page that changed at any
+        // width is one changed page, however many widths were captured
+        const byUrl = new Map<string, Set<string>>();
+        for (const page of result.pages) {
+          byUrl.set(page.url, (byUrl.get(page.url) ?? new Set()).add(page.status));
+        }
+        const pages = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+        for (const statuses of byUrl.values()) {
+          pages[statuses.size === 1 ? ([...statuses][0] as keyof typeof pages) : 'changed']++;
+        }
+        send(serializeResponse({ id: cmd.id, type: 'diff-complete', reportFile: result.reportFile, ...pages }));
+      } catch (err) {
+        send(serializeResponse({ id: cmd.id, type: 'error', error: err instanceof Error ? err.message : String(err) }));
       }
+      break;
+
+    case 'cancel-screenshots':
+      activeScreenshotAbort?.abort();
       break;
   }
 }
@@ -346,15 +376,30 @@ if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
 
   rl.on('line', async (line: string) => {
     if (!line.trim()) return;
+    // The failure is reported against the command that caused it, so the app
+    // can show it where that command was asked for
+    let id = 'unknown';
     try {
       const cmd = parseCommand(line);
+      id = cmd.id;
       log('Received command:', cmd.type, cmd.id);
       await handleCommand(cmd, emit);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       log('Error processing command:', error);
-      emit(serializeResponse({ id: 'unknown', type: 'error', error }));
+      activeCrawlAbort = null;
+      activeScreenshotAbort = null;
+      emit(serializeResponse({ id, type: 'error', error }));
     }
+  });
+
+  // A stray failure in the background must not take the whole engine down:
+  // log it and carry on, so the app stays usable
+  process.on('unhandledRejection', (reason) => {
+    log('Unhandled rejection:', reason instanceof Error ? (reason.stack ?? reason.message) : String(reason));
+  });
+  process.on('uncaughtException', (err) => {
+    log('Uncaught exception:', err.stack ?? err.message);
   });
 
   rl.on('close', async () => {

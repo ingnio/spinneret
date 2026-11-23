@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
 import { loadSettings, saveSettings } from '../lib/settingsStorage';
+import { explainError, type Explained } from '../lib/errors';
 
 export interface CookieEntry {
   name: string;
@@ -45,7 +46,44 @@ export interface Settings {
   hideCookieBanners: boolean;
   /** Raw text of the hide box: one CSS selector per line. */
   hideSelectors: string;
+  /** Folder new runs are saved in, each in its own subfolder. Empty means Spinneret in the home folder. */
+  outputBaseDir: string;
 }
+
+/** A capture run found on disk. Mirrors the sidecar's RunInfo. */
+export interface RunInfo {
+  dir: string;
+  name: string;
+  capturedAt: string;
+  host: string;
+  pages: number;
+  viewports: number[];
+  failed: number;
+  hasReport: boolean;
+}
+
+/** A comparison of two runs, from asking for it to its report. */
+export interface CompareState {
+  status: 'idle' | 'running' | 'done' | 'error';
+  oldDir: string;
+  newDir: string;
+  done: number;
+  total: number;
+  reportFile: string;
+  counts: { changed: number; added: number; removed: number; unchanged: number };
+  error: string;
+}
+
+export const idleCompare: CompareState = {
+  status: 'idle',
+  oldDir: '',
+  newDir: '',
+  done: 0,
+  total: 0,
+  reportFile: '',
+  counts: { changed: 0, added: 0, removed: 0, unchanged: 0 },
+  error: '',
+};
 
 export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'error';
 export type ScreenshotStatus = 'idle' | 'running' | 'complete' | 'error';
@@ -63,6 +101,18 @@ export interface EngineState {
 
 export interface AppState {
   engine: EngineState;
+  /** The capture flow, or the list of past runs. */
+  view: 'main' | 'runs';
+  /** Runs found in `runsDir` the last time it was read. */
+  runs: RunInfo[];
+  runsDir: string;
+  runsLoading: boolean;
+  compare: CompareState;
+  /** When the current capture began and ended, in milliseconds since 1970. */
+  captureStartedAt: number | null;
+  captureFinishedAt: number | null;
+  /** Something that did not work but stops nothing, shown at the foot of the window. */
+  notice: Explained | null;
   url: string;
   settings: Settings;
   pages: Map<string, PageNode>;
@@ -109,10 +159,19 @@ export const defaultSettings: Settings = {
   scrollBeforeCapture: true,
   hideCookieBanners: true,
   hideSelectors: '',
+  outputBaseDir: '',
 };
 
 export const initialState: AppState = {
   engine: { status: 'starting' },
+  view: 'main',
+  runs: [],
+  runsDir: '',
+  runsLoading: false,
+  compare: idleCompare,
+  captureStartedAt: null,
+  captureFinishedAt: null,
+  notice: null,
   url: '',
   settings: defaultSettings,
   pages: new Map(),
@@ -144,6 +203,19 @@ export type Action =
   | { type: 'TOGGLE_PAGE'; url: string }
   | { type: 'SELECT_ALL' }
   | { type: 'DESELECT_ALL' }
+  | { type: 'SELECT_MANY'; urls: string[] }
+  | { type: 'DESELECT_MANY'; urls: string[] }
+  | { type: 'BACK_TO_PAGES' }
+  | { type: 'DISMISS_ERROR' }
+  | { type: 'SET_VIEW'; view: 'main' | 'runs' }
+  | { type: 'RUNS_LOADING'; dir: string }
+  | { type: 'RUNS_LOADED'; dir: string; runs: RunInfo[] }
+  | { type: 'COMPARE_START'; oldDir: string; newDir: string }
+  | { type: 'COMPARE_PROGRESS'; done: number; total: number }
+  | { type: 'COMPARE_DONE'; reportFile: string; counts: CompareState['counts'] }
+  | { type: 'COMPARE_ERROR'; error: string }
+  | { type: 'COMPARE_CLEAR' }
+  | { type: 'SCREENSHOT_STARTED'; url: string; viewport?: number }
   | { type: 'SET_OUTPUT_DIR'; dir: string }
   | { type: 'START_SCREENSHOTS' }
   | { type: 'SCREENSHOT_PROGRESS'; url: string; viewport?: number; status: 'done' | 'failed'; file?: string; error?: string }
@@ -154,6 +226,9 @@ export type Action =
   | { type: 'ENGINE_PROGRESS'; stage: 'starting' | 'downloading'; label?: string; percent?: number; size?: string }
   | { type: 'ENGINE_READY' }
   | { type: 'ENGINE_ERROR'; error: string }
+  | { type: 'ENGINE_LOST'; error: string }
+  | { type: 'NOTICE'; notice: Explained }
+  | { type: 'NOTICE_CLEAR' }
   | { type: 'SIDECAR_ERROR'; error: string }
   | { type: 'RESET' };
 
@@ -197,7 +272,10 @@ export function appReducer(state: AppState, action: Action): AppState {
         status: 'unreachable',
         reason: action.reason,
       });
-      return { ...state, pages };
+      // A page that turned out not to open cannot stay selected for capture
+      const selection = new Set(state.selection);
+      selection.delete(action.url);
+      return { ...state, pages, selection };
     }
 
     case 'CRAWL_COMPLETE':
@@ -237,6 +315,68 @@ export function appReducer(state: AppState, action: Action): AppState {
     case 'DESELECT_ALL':
       return { ...state, selection: new Set() };
 
+    case 'SELECT_MANY': {
+      const selection = new Set(state.selection);
+      for (const url of action.urls) {
+        if (state.pages.get(url)?.status === 'discovered') selection.add(url);
+      }
+      return { ...state, selection };
+    }
+
+    case 'DESELECT_MANY': {
+      const selection = new Set(state.selection);
+      for (const url of action.urls) selection.delete(url);
+      return { ...state, selection };
+    }
+
+    // Back from the capture to the page list, to capture again or pick other pages
+    case 'BACK_TO_PAGES':
+      return { ...state, screenshotStatus: 'idle', compare: idleCompare };
+
+    // Leave an error without losing what was already found or typed
+    case 'DISMISS_ERROR':
+      return {
+        ...state,
+        crawlStatus: state.pages.size > 0 ? 'complete' : 'idle',
+        screenshotStatus: 'idle',
+        lastError: '',
+      };
+
+    case 'SET_VIEW':
+      return { ...state, view: action.view, compare: idleCompare };
+
+    case 'RUNS_LOADING':
+      return { ...state, runsLoading: true, runsDir: action.dir, runs: action.dir === state.runsDir ? state.runs : [] };
+
+    case 'RUNS_LOADED':
+      // An answer for a folder that is no longer the one being shown is stale
+      return action.dir === state.runsDir ? { ...state, runsLoading: false, runs: action.runs } : { ...state, runsLoading: false };
+
+    case 'COMPARE_START':
+      return { ...state, compare: { ...idleCompare, status: 'running', oldDir: action.oldDir, newDir: action.newDir } };
+
+    case 'COMPARE_PROGRESS':
+      return state.compare.status === 'running'
+        ? { ...state, compare: { ...state.compare, done: action.done, total: action.total } }
+        : state;
+
+    case 'COMPARE_DONE':
+      return { ...state, compare: { ...state.compare, status: 'done', reportFile: action.reportFile, counts: action.counts } };
+
+    case 'COMPARE_ERROR':
+      return { ...state, compare: { ...state.compare, status: 'error', error: action.error } };
+
+    case 'COMPARE_CLEAR':
+      return { ...state, compare: idleCompare };
+
+    case 'SCREENSHOT_STARTED': {
+      const key = action.viewport ? `${action.url}::${action.viewport}` : action.url;
+      if (state.screenshotProgress.get(key)?.status !== 'pending') return state;
+      const progress = new Map(state.screenshotProgress);
+      progress.set(key, { status: 'in-progress' });
+      return { ...state, screenshotProgress: progress };
+    }
+
     case 'SET_OUTPUT_DIR':
       return { ...state, outputDir: action.dir };
 
@@ -249,7 +389,18 @@ export function appReducer(state: AppState, action: Action): AppState {
           progress.set(key, { status: 'pending' });
         }
       }
-      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '', reportFile: '' };
+      return {
+        ...state,
+        screenshotStatus: 'running',
+        screenshotProgress: progress,
+        pdfStatus: 'idle',
+        pdfFile: '',
+        pdfError: '',
+        reportFile: '',
+        compare: idleCompare,
+        captureStartedAt: Date.now(),
+        captureFinishedAt: null,
+      };
     }
 
     case 'SCREENSHOT_PROGRESS': {
@@ -263,8 +414,19 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, screenshotProgress: progress };
     }
 
-    case 'SCREENSHOT_COMPLETE':
-      return { ...state, screenshotStatus: 'complete' };
+    case 'SCREENSHOT_COMPLETE': {
+      // A capture that was stopped leaves pages that never ran; they are not "in progress"
+      const progress = new Map(state.screenshotProgress);
+      for (const [key, entry] of progress) {
+        if (entry.status === 'in-progress') progress.set(key, { status: 'pending' });
+      }
+      return {
+        ...state,
+        screenshotStatus: 'complete',
+        screenshotProgress: progress,
+        captureFinishedAt: state.captureFinishedAt ?? Date.now(),
+      };
+    }
 
     case 'SCREENSHOT_REPORT':
       return { ...state, reportFile: action.file };
@@ -284,7 +446,18 @@ export function appReducer(state: AppState, action: Action): AppState {
           progress.set(url, { status: 'pending' });
         }
       }
-      return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '', reportFile: '' };
+      return {
+        ...state,
+        screenshotStatus: 'running',
+        screenshotProgress: progress,
+        pdfStatus: 'idle',
+        pdfFile: '',
+        pdfError: '',
+        reportFile: '',
+        compare: idleCompare,
+        captureStartedAt: Date.now(),
+        captureFinishedAt: null,
+      };
     }
 
     case 'ENGINE_PROGRESS':
@@ -309,11 +482,46 @@ export function appReducer(state: AppState, action: Action): AppState {
     case 'ENGINE_ERROR':
       return { ...state, engine: { status: 'error', error: action.error } };
 
+    // The engine process stopped. Whatever it was doing is over, but what it
+    // had already found or captured is kept, ready for when it is restarted.
+    case 'ENGINE_LOST': {
+      const progress = new Map(state.screenshotProgress);
+      for (const [key, entry] of progress) {
+        if (entry.status === 'in-progress') progress.set(key, { status: 'pending' });
+      }
+      return {
+        ...state,
+        engine: { status: 'error', error: action.error },
+        crawlStatus: state.crawlStatus === 'crawling' ? (state.pages.size > 0 ? 'cancelled' : 'idle') : state.crawlStatus,
+        screenshotStatus: state.screenshotStatus === 'running' ? 'complete' : state.screenshotStatus,
+        screenshotProgress: progress,
+        captureFinishedAt: state.screenshotStatus === 'running' ? Date.now() : state.captureFinishedAt,
+        compare:
+          state.compare.status === 'running'
+            ? { ...state.compare, status: 'error', error: 'The comparison was interrupted. Try it again.' }
+            : state.compare,
+      };
+    }
+
+    case 'NOTICE':
+      return { ...state, notice: action.notice };
+
+    case 'NOTICE_CLEAR':
+      return { ...state, notice: null };
+
     case 'SIDECAR_ERROR':
       return { ...state, crawlStatus: 'error', screenshotStatus: 'error', lastError: action.error };
 
     case 'RESET':
-      return { ...initialState, settings: state.settings, engine: state.engine };
+      // The address stays in its box: the next crawl is often of the same site
+      return {
+        ...initialState,
+        url: state.url,
+        settings: state.settings,
+        engine: state.engine,
+        runs: state.runs,
+        runsDir: state.runsDir,
+      };
 
     default:
       return state;
@@ -323,10 +531,12 @@ export function appReducer(state: AppState, action: Action): AppState {
 const AppContext = createContext<AppState>(initialState);
 const DispatchContext = createContext<Dispatch<Action>>(() => {});
 
-export function AppProvider({ children }: { children: ReactNode }) {
+/** `initial` overrides parts of the starting state; tests use it to open on a given screen. */
+export function AppProvider({ children, initial: overrides }: { children: ReactNode; initial?: Partial<AppState> }) {
   const [state, dispatch] = useReducer(appReducer, initialState, (initial) => ({
     ...initial,
     settings: loadSettings(initial.settings),
+    ...overrides,
   }));
 
   useEffect(() => {
@@ -348,4 +558,19 @@ export function useAppState() {
 
 export function useAppDispatch() {
   return useContext(DispatchContext);
+}
+
+/**
+ * Returns a function for reporting a failure that should not interrupt the
+ * person: it shows a short, plain explanation at the foot of the window.
+ */
+export function useNotify(): (error: unknown) => void {
+  const dispatch = useContext(DispatchContext);
+  return useCallback(
+    (error: unknown) => {
+      console.error(error);
+      dispatch({ type: 'NOTICE', notice: explainError(error) });
+    },
+    [dispatch],
+  );
 }

@@ -198,6 +198,14 @@ describe('page facts in a capture', () => {
     expect(entry.page.loadMs).toBeGreaterThanOrEqual(0);
   });
 
+  it('says which page it is opening before reporting how it went', async () => {
+    const { emitted } = await run();
+    const types = emitted.map((m) => m.type);
+
+    expect(emitted.find((m) => m.type === 'screenshot-started')).toMatchObject({ id: 'req-f', url: 'https://example.com/old' });
+    expect(types.indexOf('screenshot-started')).toBeLessThan(types.indexOf('screenshot-progress'));
+  });
+
   it('leaves finalUrl out when there was no redirect', async () => {
     const { manifest } = await run();
     expect(manifest.entries[0].page.finalUrl).toBeUndefined();

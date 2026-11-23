@@ -1,15 +1,37 @@
-import { useState, type ReactNode } from 'react';
-import { Settings as SettingsIcon, ChevronUp, RotateCcw, Network, Camera, FolderOutput, KeyRound } from 'lucide-react';
-import { defaultSettings, type Settings } from '../context/AppContext';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Settings as SettingsIcon, RotateCcw, Network, Camera, FolderOutput, FolderOpen, KeyRound } from 'lucide-react';
+import { defaultSettings, useNotify, type Settings } from '../context/AppContext';
 import { CookieEditor } from './CookieEditor';
+import { defaultRunsDir, selectOutputDir } from '../lib/tauri';
+import { syncService, type SettingsTab } from '../lib/format';
 
 interface Props {
   settings: Settings;
   onChange: (settings: Partial<Settings>) => void;
   onReset: () => void;
+  /** Which tabs to offer. Defaults to all of them. */
+  tabs?: SettingsTab[];
+  /** Name on the button that opens the panel. */
+  label?: string;
+  /** Set these to open the panel, or a tab of it, from outside. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  tab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
+  /** Leave out the panel's own open button, when the screen provides one. */
+  hideToggle?: boolean;
 }
 
-type TabId = 'crawl' | 'capture' | 'output' | 'access';
+/** The button that opens and closes a settings panel. */
+export function SettingsToggle({ open, label = 'Settings', onClick }: { open: boolean; label?: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} type="button" className={`settings-toggle ${open ? 'open' : ''}`} aria-expanded={open}>
+      <SettingsIcon size={14} /> {open ? `Hide ${label}` : label}
+    </button>
+  );
+}
+
+type TabId = SettingsTab;
 
 // Which settings live on which tab. Drives the "changed" dot on each tab, so a
 // setting moved between tabs must be moved here too.
@@ -33,7 +55,7 @@ const TABS: { id: TabId; label: string; icon: ReactNode; keys: (keyof Settings)[
     id: 'output',
     label: 'Output',
     icon: <FolderOutput size={14} />,
-    keys: ['htmlReport', 'exportPdf', 'scrollVideo', 'scrollVideoSpeed', 'chunkHeight'],
+    keys: ['htmlReport', 'exportPdf', 'scrollVideo', 'scrollVideoSpeed', 'chunkHeight', 'outputBaseDir'],
   },
   {
     id: 'access',
@@ -79,9 +101,36 @@ function Group({ title, tip, children }: { title: string; tip?: string; children
   );
 }
 
-export function SettingsPanel({ settings, onChange, onReset }: Props) {
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<TabId>('crawl');
+/** Says so when a folder is one that a sync service uploads. */
+export function SyncNote({ path }: { path: string }) {
+  const service = syncService(path);
+  if (!service) return null;
+  return (
+    <p className="sync-note">
+      This folder is synced by {service}, so everything captured here is uploaded to it. Choose a folder outside{' '}
+      {service} to keep captures on this PC only.
+    </p>
+  );
+}
+
+export function SettingsPanel(props: Props) {
+  const { settings, onChange, onReset, label = 'Settings' } = props;
+  const notify = useNotify();
+  const offered = TABS.filter(({ id }) => !props.tabs || props.tabs.includes(id));
+  const [ownOpen, setOwnOpen] = useState(false);
+  const [ownTab, setOwnTab] = useState<TabId>(offered[0].id);
+  const open = props.open ?? ownOpen;
+  const requestedTab = props.tab ?? ownTab;
+  const tab = offered.some(({ id }) => id === requestedTab) ? requestedTab : offered[0].id;
+  const setOpen = (next: boolean) => (props.onOpenChange ? props.onOpenChange(next) : setOwnOpen(next));
+  const setTab = (next: TabId) => (props.onTabChange ? props.onTabChange(next) : setOwnTab(next));
+
+  // Where runs go when no folder was chosen, to show it and check it for syncing
+  const [defaultDir, setDefaultDir] = useState('');
+  useEffect(() => {
+    defaultRunsDir().then(setDefaultDir, () => setDefaultDir(''));
+  }, []);
+  const runsDir = settings.outputBaseDir || defaultDir;
 
   const crawl = (
     <>
@@ -238,7 +287,7 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
       <Group title="Timing">
         <label>
           <span className="label-text">
-            Screenshot Delay
+            Screenshot Delay (s)
             <InfoTip text="Seconds to wait after page load before scrolling and taking the screenshot. Increase for pages that are slow to start up or have intro animations." />
           </span>
           <input
@@ -322,6 +371,30 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
         )}
       </Group>
 
+      <Group
+        title="Runs folder"
+        tip="Each run is saved in its own folder inside this one, named after the site and the time. Past Runs lists what is in it."
+      >
+        <div className="folder-field">
+          <span className="folder-path" title={runsDir}>{runsDir || 'Spinneret, in your home folder'}</span>
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={async () => {
+              try {
+                const dir = await selectOutputDir();
+                if (dir) onChange({ outputBaseDir: dir });
+              } catch (err) {
+                notify(err);
+              }
+            }}
+          >
+            <FolderOpen size={14} /> Change
+          </button>
+        </div>
+        <SyncNote path={runsDir} />
+      </Group>
+
       <Group title="Screenshot files">
         <label>
           <span className="label-text">
@@ -391,13 +464,11 @@ export function SettingsPanel({ settings, onChange, onReset }: Props) {
 
   return (
     <div className="settings-panel">
-      <button onClick={() => setOpen(!open)} type="button" className={`settings-toggle ${open ? 'open' : ''}`}>
-        {open ? <><ChevronUp size={14} /> Hide Settings</> : <><SettingsIcon size={14} /> Settings</>}
-      </button>
+      {!props.hideToggle && <SettingsToggle open={open} label={label} onClick={() => setOpen(!open)} />}
       {open && (
         <div className="settings-content">
           <div className="settings-tabs" role="tablist" aria-label="Settings sections">
-            {TABS.map(({ id, label, icon, keys }) => (
+            {offered.map(({ id, label, icon, keys }) => (
               <button
                 key={id}
                 type="button"

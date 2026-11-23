@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { useAppDispatch } from './AppContext';
+import { useAppDispatch, type RunInfo } from './AppContext';
 
 interface SidecarMessage {
   type: string;
@@ -58,6 +58,31 @@ export function useTauriEvents() {
           });
           break;
 
+        case 'screenshot-started':
+          dispatch({ type: 'SCREENSHOT_STARTED', url: msg.url as string, viewport: (msg.viewport as number | null) ?? undefined });
+          break;
+
+        case 'runs':
+          dispatch({ type: 'RUNS_LOADED', dir: msg.dir as string, runs: (msg.runs as RunInfo[] | null) ?? [] });
+          break;
+
+        case 'diff-progress':
+          dispatch({ type: 'COMPARE_PROGRESS', done: msg.done as number, total: msg.total as number });
+          break;
+
+        case 'diff-complete':
+          dispatch({
+            type: 'COMPARE_DONE',
+            reportFile: msg.reportFile as string,
+            counts: {
+              changed: msg.changed as number,
+              added: msg.added as number,
+              removed: msg.removed as number,
+              unchanged: msg.unchanged as number,
+            },
+          });
+          break;
+
         case 'screenshot-complete':
           dispatch({ type: 'SCREENSHOT_COMPLETE' });
           break;
@@ -92,13 +117,21 @@ export function useTauriEvents() {
         case 'error':
           // A failed browser setup has its own screen, with a retry
           if (msg.id.startsWith('prepare-')) dispatch({ type: 'ENGINE_ERROR', error: msg.error as string });
+          // A comparison that fails is reported where it was asked for
+          else if (msg.id.startsWith('diff-')) dispatch({ type: 'COMPARE_ERROR', error: msg.error as string });
+          else if (msg.id.startsWith('runs-')) dispatch({ type: 'RUNS_LOADED', dir: '', runs: [] });
           else dispatch({ type: 'SIDECAR_ERROR', error: msg.error as string });
           break;
       }
     });
 
-    const unlistenError = listen('sidecar-error', () => {
-      dispatch({ type: 'SIDECAR_ERROR', error: 'Sidecar process crashed' });
+    // The engine process stopped or never started. The setup screen takes
+    // over, and its Try Again starts the engine afresh.
+    const unlistenError = listen<string>('sidecar-error', (event) => {
+      dispatch({
+        type: 'ENGINE_LOST',
+        error: typeof event.payload === 'string' && event.payload ? event.payload : 'The capture engine stopped unexpectedly.',
+      });
     });
 
     return () => {

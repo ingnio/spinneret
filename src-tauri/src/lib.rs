@@ -36,8 +36,49 @@ fn strip_unc_prefix(p: &std::path::Path) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
+/// Starts the sidecar, waits for it to answer, and wires its messages to the
+/// window. Used at launch and again if the sidecar ever stops.
+pub(crate) fn start_sidecar(app: &tauri::AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let generation = {
+        let mut current = state.generation.lock().unwrap_or_else(|e| e.into_inner());
+        *current += 1;
+        *current
+    };
+
+    let result = spawn_sidecar(app, generation);
+    match result {
+        Ok((sidecar, callback)) => {
+            // Swap callback from health-check to event forwarding
+            let handle = app.clone();
+            *callback.lock().unwrap_or_else(|e| e.into_inner()) = Box::new(move |response| {
+                let _ = handle.emit("sidecar-message", &response);
+            });
+            *state.sidecar.lock().map_err(|e| e.to_string())? = Some(sidecar);
+            if let Ok(mut error) = state.startup_error.lock() {
+                *error = None;
+            }
+            log_to_file("Sidecar spawned and healthy");
+            Ok(())
+        }
+        Err(e) => {
+            // This attempt is over: its process ending is not news
+            if let Ok(mut current) = state.generation.lock() {
+                *current += 1;
+            }
+            let msg = format!("Sidecar startup failed: {e}");
+            log_to_file(&msg);
+            if let Ok(mut error) = state.startup_error.lock() {
+                *error = Some(e.clone());
+            }
+            Err(e)
+        }
+    }
+}
+
 fn spawn_sidecar(
-    app: &tauri::App,
+    app: &tauri::AppHandle,
+    generation: u64,
 ) -> Result<(SidecarProcess, Arc<Mutex<Box<dyn Fn(SidecarResponse) + Send>>>), String> {
     // In development, run via tsx from project root; in production, use bundled binary
     let (cmd, args) = if cfg!(debug_assertions) {
@@ -96,7 +137,24 @@ fn spawn_sidecar(
             }
         })));
 
-    sidecar.start_reader(callback.clone());
+    // When the sidecar's output ends the process is gone. Forget it and tell
+    // the window, unless a newer sidecar has already replaced this one.
+    let exit_app = app.clone();
+    sidecar.start_reader(
+        callback.clone(),
+        Box::new(move || {
+            let state = exit_app.state::<AppState>();
+            let current = *state.generation.lock().unwrap_or_else(|e| e.into_inner());
+            if current != generation {
+                return;
+            }
+            if let Ok(mut guard) = state.sidecar.lock() {
+                *guard = None;
+            }
+            log_to_file("Sidecar stopped unexpectedly");
+            let _ = exit_app.emit("sidecar-error", "The capture engine stopped unexpectedly.");
+        }),
+    );
 
     // Health check: ping/pong within 30 seconds. The sidecar answers as soon
     // as it has started; the browser is prepared afterwards, on request.
@@ -121,6 +179,8 @@ pub fn run() {
             commands::start_screenshots,
             commands::cancel_crawl,
             commands::cancel_screenshots,
+            commands::list_runs,
+            commands::compare_runs,
             commands::select_output_dir,
             commands::open_folder,
         ])
@@ -134,26 +194,13 @@ pub fn run() {
                 Err(e) => log_to_file(&format!("Resource dir error: {e}")),
             }
 
-            match spawn_sidecar(app) {
-                Ok((sidecar, callback)) => {
-                    // Swap callback from health-check to event forwarding
-                    let handle = app_handle.clone();
-                    *callback.lock().unwrap() = Box::new(move |response| {
-                        let _ = handle.emit("sidecar-message", &response);
-                    });
-
-                    let state = app.state::<AppState>();
-                    *state.sidecar.lock().unwrap() = Some(sidecar);
-                    log_to_file("Sidecar spawned and healthy");
-                    println!("[tauri] Sidecar spawned and healthy.");
-                }
+            // A failure here is not fatal: the window still opens, shows what
+            // went wrong, and its "Try Again" starts the sidecar afresh
+            match start_sidecar(&app_handle) {
+                Ok(()) => println!("[tauri] Sidecar spawned and healthy."),
                 Err(e) => {
-                    let msg = format!("Sidecar startup failed: {e}");
-                    eprintln!("[tauri] {msg}");
-                    log_to_file(&msg);
-                    let state = app.state::<AppState>();
-                    *state.startup_error.lock().unwrap() = Some(msg.clone());
-                    let _ = app_handle.emit("sidecar-error", msg);
+                    eprintln!("[tauri] Sidecar startup failed: {e}");
+                    let _ = app_handle.emit("sidecar-error", format!("The capture engine could not be started: {e}"));
                 }
             }
 

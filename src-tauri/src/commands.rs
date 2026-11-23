@@ -10,6 +10,9 @@ pub struct AppState {
     /// Stores the reason the sidecar failed to start, so commands can surface
     /// the real error instead of a generic "Sidecar not running" message.
     pub startup_error: Mutex<Option<String>>,
+    /// Counts sidecar starts, so a late notice that an old process ended is
+    /// not mistaken for the current one stopping.
+    pub generation: Mutex<u64>,
 }
 
 impl AppState {
@@ -18,22 +21,24 @@ impl AppState {
             sidecar: Mutex::new(None),
             request_counter: Mutex::new(0),
             startup_error: Mutex::new(None),
+            generation: Mutex::new(0),
         }
     }
 
     pub fn sidecar_or_err(&self) -> Result<std::sync::MutexGuard<'_, Option<SidecarProcess>>, String> {
         let guard = self.sidecar.lock().map_err(|e| e.to_string())?;
         if guard.is_none() {
-            let reason = self.startup_error.lock().ok()
-                .and_then(|e| e.clone())
-                .unwrap_or_else(|| "unknown reason".to_string());
-            return Err(format!("Sidecar not running: {reason}"));
+            let reason = self.startup_error.lock().ok().and_then(|e| e.clone());
+            return Err(match reason {
+                Some(reason) => format!("The capture engine is not running: {reason}"),
+                None => "The capture engine is not running.".to_string(),
+            });
         }
         Ok(guard)
     }
 
     fn next_id(&self) -> String {
-        let mut counter = self.request_counter.lock().unwrap();
+        let mut counter = self.request_counter.lock().unwrap_or_else(|e| e.into_inner());
         *counter += 1;
         format!("req-{counter}")
     }
@@ -42,7 +47,17 @@ impl AppState {
 /// Gets the browser ready, downloading it on a first run. Progress and the
 /// result arrive as sidecar messages whose id starts with "prepare-".
 #[tauri::command]
-pub async fn prepare_engine(state: State<'_, AppState>, headless: bool) -> Result<String, String> {
+pub async fn prepare_engine(app: tauri::AppHandle, state: State<'_, AppState>, headless: bool) -> Result<String, String> {
+    // If the engine has stopped (or never started), start it again first, so
+    // "Try Again" in the app recovers without restarting Spinneret
+    let stopped = state.sidecar.lock().map_err(|e| e.to_string())?.is_none();
+    if stopped {
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::start_sidecar(&handle))
+            .await
+            .map_err(|e| format!("The capture engine could not be started: {e}"))??;
+    }
+
     let id = format!("prepare-{}", state.next_id());
     let cmd = SidecarCommand::Prepare {
         id: id.clone(),
@@ -176,6 +191,31 @@ pub async fn cancel_screenshots(state: State<'_, AppState>) -> Result<(), String
     Ok(())
 }
 
+/// Lists the capture runs kept in a folder. The answer arrives as a "runs" message.
+#[tauri::command]
+pub async fn list_runs(state: State<'_, AppState>, dir: String) -> Result<String, String> {
+    let id = format!("runs-{}", state.next_id());
+    let cmd = SidecarCommand::ListRuns { id: id.clone(), dir };
+
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
+    sidecar.send(&cmd)?;
+    Ok(id)
+}
+
+/// Compares two runs. Progress and the result arrive as "diff-progress" and
+/// "diff-complete" messages; a failure as an error whose id starts with "diff-".
+#[tauri::command]
+pub async fn compare_runs(state: State<'_, AppState>, old_dir: String, new_dir: String) -> Result<String, String> {
+    let id = format!("diff-{}", state.next_id());
+    let cmd = SidecarCommand::Diff { id: id.clone(), old_dir, new_dir };
+
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
+    sidecar.send(&cmd)?;
+    Ok(id)
+}
+
 #[tauri::command]
 pub async fn select_output_dir(app: tauri::AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -189,9 +229,14 @@ pub async fn select_output_dir(app: tauri::AppHandle) -> Result<Option<String>, 
 
 #[tauri::command]
 pub async fn open_folder(path: String) -> Result<(), String> {
+    // Explorer opens Documents when given a path that is not there, which
+    // looks like success; say what happened instead
+    if !std::path::Path::new(&path).exists() {
+        return Err(format!("This no longer exists: {path}"));
+    }
     std::process::Command::new("explorer")
         .arg(&path)
         .spawn()
-        .map_err(|e| format!("Failed to open folder: {e}"))?;
+        .map_err(|e| format!("Could not open {path}: {e}"))?;
     Ok(())
 }

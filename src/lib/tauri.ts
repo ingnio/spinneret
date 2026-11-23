@@ -1,5 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
+import { homeDir, join } from '@tauri-apps/api/path';
 import type { CookieEntry, Settings } from '../context/AppContext';
+
+/** A whole number within bounds, whatever was typed into the field. */
+export function whole(value: unknown, min: number, max: number, fallback: number): number {
+  const number = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
+  return Math.min(max, Math.max(min, number));
+}
 
 /** Starts the browser, downloading it on a first run. Progress arrives as sidecar events. */
 export async function prepareEngine(headless: boolean): Promise<string> {
@@ -26,16 +33,16 @@ export async function startCrawl(
 ): Promise<string> {
   return invoke('start_crawl', {
     url,
-    maxDepth,
-    maxPages,
-    concurrency,
+    maxDepth: maxDepth === null ? null : whole(maxDepth, 0, 1000, 0),
+    maxPages: whole(maxPages, 1, 100_000, 500),
+    concurrency: whole(concurrency, 1, 20, 5),
     cookies,
     headless,
     loginUrl: loginUrl || null,
     loginUsername: loginUsername || null,
     loginPassword: loginPassword || null,
-    requestDelayMs,
-    maxRetries,
+    requestDelayMs: whole(requestDelayMs, 0, 60_000, 0),
+    maxRetries: whole(maxRetries, 0, 10, 2),
     respectRobots,
     useSitemap,
     includeSubdomains,
@@ -65,13 +72,13 @@ export async function startScreenshots(urls: string[], outputDir: string, settin
     urls,
     outputDir,
     cookies: settings.cookies,
-    chunkHeight: settings.chunkHeight,
-    screenshotDelay: settings.screenshotDelay,
-    viewports: settings.viewports,
+    chunkHeight: settings.chunkHeight === null ? null : whole(settings.chunkHeight, 100, 100_000, 2000),
+    screenshotDelay: Number.isFinite(settings.screenshotDelay) ? Math.min(30, Math.max(0, settings.screenshotDelay)) : 0,
+    viewports: settings.viewports.length > 0 ? settings.viewports : [1280],
     exportPdf: settings.exportPdf,
     headless: settings.headless,
-    requestDelayMs: settings.requestDelayMs,
-    maxRetries: settings.maxRetries,
+    requestDelayMs: whole(settings.requestDelayMs, 0, 60_000, 0),
+    maxRetries: whole(settings.maxRetries, 0, 10, 2),
     scrollVideo: settings.scrollVideo,
     scrollVideoSpeed: settings.scrollVideoSpeed,
     htmlReport: settings.htmlReport,
@@ -91,4 +98,45 @@ export async function cancelScreenshots(): Promise<void> {
 
 export async function selectOutputDir(): Promise<string | null> {
   return invoke('select_output_dir');
+}
+
+/** Asks for the runs kept in a folder. The answer arrives as a "runs" event. */
+export async function listRuns(dir: string): Promise<string> {
+  return invoke('list_runs', { dir });
+}
+
+/** Compares two runs. Progress and the result arrive as events. */
+export async function compareRuns(oldDir: string, newDir: string): Promise<string> {
+  return invoke('compare_runs', { oldDir, newDir });
+}
+
+/** Opens a folder in Explorer, or a file in its default app (a report in the browser). */
+export async function openPath(path: string): Promise<void> {
+  return invoke('open_folder', { path });
+}
+
+/**
+ * The folder new runs go in when none was chosen: Spinneret in the home
+ * folder. Not Documents, which OneDrive commonly takes over and uploads; the
+ * home folder itself is left alone, so captures stay on this computer.
+ */
+export async function defaultRunsDir(): Promise<string> {
+  return join(await homeDir(), 'Spinneret');
+}
+
+/** The folder a run of `url` started now would be saved in. */
+export async function newRunDir(baseDir: string, url: string): Promise<string> {
+  const host = new URL(url).hostname;
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  return join(baseDir || (await defaultRunsDir()), `${host}-${timestamp}`);
+}
+
+/** The folder that holds `path`. */
+export function parentDir(path: string): string {
+  return path.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]+$/, '');
+}
+
+export function joinPath(dir: string, name: string): string {
+  const separator = dir.includes('\\') ? '\\' : '/';
+  return `${dir.replace(/[\\/]+$/, '')}${separator}${name}`;
 }

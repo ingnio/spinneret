@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { useAppState } from '../context/AppContext';
+import { explainError } from '../lib/errors';
 
 interface Props {
   onRetry: () => void;
@@ -23,8 +24,9 @@ export function InitScreen({ onRetry }: Props) {
     heading = 'One-time setup';
     detail = `Downloading ${engine.label ?? 'the browser'}${engine.size ? ` (${engine.size})` : ''}.`;
   } else if (failed) {
-    heading = "Spinneret couldn't get its browser ready";
-    detail = engine.error ?? 'Something went wrong while starting up.';
+    // The engine process itself, as opposed to the browser it drives
+    heading = /capture engine/i.test(engine.error ?? '') ? "Spinneret's capture engine isn't running" : "Spinneret couldn't get its browser ready";
+    detail = explainError(engine.error ?? 'Something went wrong while starting up.').message;
   }
 
   return (

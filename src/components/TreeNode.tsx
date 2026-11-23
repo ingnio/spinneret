@@ -1,3 +1,5 @@
+import { explainError } from '../lib/errors';
+
 interface Props {
   path: string;
   status: 'discovered' | 'unreachable';
@@ -16,7 +18,7 @@ export function TreeNode({ path, status, checked, reason, onToggle }: Props) {
         <span className={`badge badge-${status}`}>{status}</span>
       </label>
       {status === 'unreachable' && reason && (
-        <span className="tree-reason">{reason}</span>
+        <span className="tree-reason" title={reason}>{explainError(reason).message}</span>
       )}
     </div>
   );

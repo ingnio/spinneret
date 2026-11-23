@@ -53,9 +53,13 @@ impl SidecarProcess {
     /// Starts a reader thread that calls `callback` for each parsed message.
     /// The callback is behind `Arc<Mutex<>>` so it can be swapped (e.g.,
     /// from a health-check handler to an event-forwarding handler).
+    ///
+    /// `on_exit` runs once the sidecar's output ends, which is how the app
+    /// learns that the process has stopped, whatever the reason.
     pub fn start_reader(
         &mut self,
         callback: Arc<Mutex<Box<dyn Fn(SidecarResponse) + Send>>>,
+        on_exit: Box<dyn FnOnce() + Send>,
     ) {
         let stdout = self.child.stdout.take().expect("stdout already taken");
 
@@ -69,7 +73,8 @@ impl SidecarProcess {
                         }
                         match serde_json::from_str::<SidecarResponse>(&text) {
                             Ok(response) => {
-                                let cb = callback.lock().unwrap();
+                                // A poisoned lock still holds a usable callback
+                                let cb = callback.lock().unwrap_or_else(|e| e.into_inner());
                                 cb(response);
                             }
                             Err(e) => eprintln!(
@@ -83,6 +88,7 @@ impl SidecarProcess {
                     }
                 }
             }
+            on_exit();
         });
     }
 
