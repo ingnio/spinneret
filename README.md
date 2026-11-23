@@ -347,8 +347,24 @@ For each page and viewport it records:
 | `page.links`, `page.images`, `page.forms` | Internal and external link counts, image counts including missing alt text and broken images, and forms |
 | `page.pageWidth`, `page.pageHeight` | Full scrollable size of the page |
 | `page.consoleErrors`, `page.failedRequests` | JavaScript errors, and sub-resources that failed or returned an error status. Each lists up to ten, with the true total in `count` |
+| `sections` | The full-width blocks the page is made of, top to bottom (see below) |
+| `style` | Signs of how the page is styled (see below) |
 
 Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
+
+### Sections and style
+
+A screenshot cannot say where a page's hero ends and its pricing table begins, so that is measured while the page is open. `sections` lists each full-width block of the page with:
+
+- `x`, `y`, `width`, `height`: where it is, in CSS pixels from the top left of the page. Multiply by `image.width / page.pageWidth` for pixels on the screenshot, so a section can be cut out of the image the run already saved.
+- `tag`, `id`, `classes`, `role`, `label`: how the page's own markup names it.
+- `heading`, `text`, `words`: its first heading and the start of its text.
+- `background`, `backgroundImage`, `fixed`: its own background, and whether it stays in place while the page scrolls.
+- `counts`: headings, links, buttons, images, videos, form inputs, list items, expandable items, quotes, prices, questions, and `repeats`, the size of the largest group of look-alike siblings such as a row of cards.
+
+`style` holds what a still image shows poorly or not at all: the page's background and text colour, whether it is dark, its main background colours and fonts, its largest text size, and counts of animated elements, scroll-driven animations, sticky elements, background blur, gradients, 3D transforms, canvases, videos and large images. `libraries` names any animation, scrolling or 3D library recognised on the page, such as `gsap`, `lenis` or `three`.
+
+Neither is a judgement. A section is not labelled "pricing" and a page is not labelled "minimal": the manifest records what was measured, and naming it is left to whatever reads the file. Sections are found from the page's layout, so a page built in an unusual way can have one split in two or two merged into one.
 
 ## Running the Tests
 

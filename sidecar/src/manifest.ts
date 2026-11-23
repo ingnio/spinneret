@@ -2,6 +2,7 @@
 // so two runs can be compared by URL and viewport rather than by filename.
 
 import type { PageFacts } from './facts.js';
+import type { PageSection, StyleSignals } from './structure.js';
 
 export const MANIFEST_FILENAME = 'manifest.json';
 
@@ -35,6 +36,10 @@ export interface ManifestEntry {
   image?: { width: number; height: number; bytes: number };
   /** What was learned about the page while it was open. */
   page?: PageFacts;
+  /** The full-width blocks the page is made of, top to bottom. Unlabelled. */
+  sections?: PageSection[];
+  /** Signs of how the page is styled, such as colours, fonts and motion. */
+  style?: StyleSignals;
 }
 
 export interface ManifestFailure {

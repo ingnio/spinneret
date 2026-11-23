@@ -56,6 +56,16 @@ grep -q 'tests="10" failures="6"' results.xml || { echo "FAIL: results.xml shoul
 grep -q '3 of 5 pages differ' summary.md || { echo "FAIL: summary.md headline is wrong"; exit 1; }
 [ -f after/diff-report/index.html ] || { echo "FAIL: no HTML report"; exit 1; }
 
+echo "--- sections and style in the manifest"
+node -e '
+  const m = JSON.parse(require("fs").readFileSync("after/manifest.json", "utf8"));
+  const home = m.entries.find((e) => new URL(e.url).pathname === "/");
+  const tags = (home.sections ?? []).map((s) => s.tag).join(",");
+  if (tags !== "header,main") { console.error("FAIL: expected sections header,main, got " + tags); process.exit(1); }
+  if (home.sections[1].heading?.text !== "Fixture Co.") { console.error("FAIL: the main section has no heading"); process.exit(1); }
+  if (home.style?.background !== "rgb(246, 244, 238)" || home.style.dark !== false) { console.error("FAIL: wrong style signals"); process.exit(1); }
+'
+
 echo "--- fail conditions"
 # The release breaks nothing, so these pass and the exit code stays "pages differ"
 set +e

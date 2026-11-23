@@ -9,6 +9,7 @@ import { hideElementsInPage, resolveHideSelectors } from './hide.js';
 import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownPage, scrollThroughPage } from './scroll.js';
 import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
+import { cleanStructure, collectStructure, type PageStructure } from './structure.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -172,6 +173,16 @@ export async function takeScreenshots(
           }
         }
 
+        // Where its sections are and how it is styled, for the same moment
+        let structure: Partial<PageStructure> = {};
+        if (page.evaluate) {
+          try {
+            structure = cleanStructure(await page.evaluate(collectStructure, undefined));
+          } catch {
+            // As above
+          }
+        }
+
         // Animations are frozen at their end state so two runs of an unchanged
         // page produce the same image.
         const fullBuffer = await page.screenshot({ fullPage: true, animations: 'disabled' });
@@ -241,6 +252,8 @@ export async function takeScreenshots(
           const size = pngSize(fullBuffer);
           if (size) recorded.image = { ...size, bytes: fullBuffer.length };
           recorded.page = facts;
+          if (structure.sections) recorded.sections = structure.sections;
+          if (structure.style) recorded.style = structure.style;
         }
       } catch (err) {
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {

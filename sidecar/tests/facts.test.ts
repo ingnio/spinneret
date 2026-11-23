@@ -123,7 +123,7 @@ describe('page facts in a capture', () => {
   png.writeUInt32BE(1280, 16);
   png.writeUInt32BE(2400, 20);
 
-  const run = async (opts: { finalUrl?: string; domFails?: boolean } = {}) => {
+  const run = async (opts: { finalUrl?: string; domFails?: boolean; structure?: unknown } = {}) => {
     let written = '';
     const deps: ScreenshotDeps = {
       newPage: vi.fn().mockImplementation(async () => {
@@ -138,6 +138,10 @@ describe('page facts in a capture', () => {
           }),
           url: () => opts.finalUrl ?? 'https://example.com/old',
           evaluate: vi.fn().mockImplementation(async (fn: { name: string }) => {
+            if (fn.name === 'collectStructure') {
+              if (opts.domFails) throw new Error('context destroyed');
+              return opts.structure;
+            }
             if (fn.name !== 'collectDomFacts') return undefined;
             if (opts.domFails) throw new Error('context destroyed');
             return { title: 'Old page', h1: 'Hello', wordCount: 120, links: { internal: 4, external: 1 } };
@@ -218,8 +222,26 @@ describe('page facts in a capture', () => {
     expect(raw).not.toContain('session');
   });
 
+  it('records the sections of the page and its style signals', async () => {
+    const section = { x: 0, y: 0, width: 1280, height: 600, tag: 'section', text: 'Hello', words: 1, counts: {} };
+    const style = { background: 'rgb(0, 0, 0)', dark: true, libraries: ['gsap'] };
+    const { manifest } = await run({ structure: { sections: [section, 'junk', { tag: 'div' }], style } });
+
+    // Anything that is not a measured block is dropped
+    expect(manifest.entries[0].sections).toEqual([section]);
+    expect(manifest.entries[0].style).toEqual(style);
+  });
+
+  it('leaves sections and style out when the page gave none', async () => {
+    const { manifest } = await run({ structure: { sections: [] } });
+    expect(manifest.entries[0]).not.toHaveProperty('sections');
+    expect(manifest.entries[0]).not.toHaveProperty('style');
+    expect(manifest.entries[0].page.title).toBe('Old page');
+  });
+
   it('still captures the page when its facts cannot be read', async () => {
     const { manifest, emitted } = await run({ domFails: true });
+    expect(manifest.entries[0]).not.toHaveProperty('sections');
 
     expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
     expect(manifest.entries[0].page.title).toBeUndefined();
