@@ -59,7 +59,11 @@ export function createInstallParser(onProgress: (progress: SetupProgress) => voi
  * Downloads a browser into PLAYWRIGHT_BROWSERS_PATH (or Playwright's default
  * location when that is unset, as in development).
  */
-export function installBrowser(kind: BrowserKind, onProgress: (progress: SetupProgress) => void): Promise<void> {
+export function installBrowser(
+  kind: BrowserKind,
+  onProgress: (progress: SetupProgress) => void,
+  options: { withDeps?: boolean } = {},
+): Promise<void> {
   const resolver = moduleRequire(import.meta.url);
   const cli = join(dirname(resolver.resolve('playwright-core/package.json')), 'cli.js');
   const parse = createInstallParser(onProgress);
@@ -69,7 +73,9 @@ export function installBrowser(kind: BrowserKind, onProgress: (progress: SetupPr
     // is "silent" (as under `npm run -s`); the name of the download is wanted.
     const env = { ...process.env };
     delete env.npm_config_loglevel;
-    const child = spawn(process.execPath, [cli, 'install', kind], { env, windowsHide: true });
+    // --with-deps also installs the system libraries the browser links against
+    const args = [cli, 'install', ...(options.withDeps ? ['--with-deps'] : []), kind];
+    const child = spawn(process.execPath, args, { env, windowsHide: true });
     let pending = '';
     let lastLine = '';
     const feed = (chunk: Buffer) => {

@@ -39,3 +39,7 @@ sidecar/node_modules/
 sidecar/dist/
 sidecar/*.exe
 sidecar/*.bin
+
+# npm package build output
+dist-npm
+sidecar/.action

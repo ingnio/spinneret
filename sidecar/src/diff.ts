@@ -379,6 +379,12 @@ export interface DiffResult {
   minPixels: number;
   /** ...and more than this share of its pixels (0 to 1). */
   threshold: number;
+  /**
+   * How pages were paired. "path" when each run captured a single, different
+   * host (production against a preview deployment, say), so only the part of
+   * the address after the host could be compared.
+   */
+  matchedBy: 'url' | 'path';
   pages: PageDiff[];
   counts: Record<PageStatus, number>;
 }
@@ -433,6 +439,60 @@ async function pageThumb(image: Buffer, viewport: number): Promise<Buffer> {
   return cut.flatten({ background: '#ffffff' }).jpeg({ quality: 84 }).toBuffer();
 }
 
+const hostsOf = (manifest: Manifest): Set<string> => {
+  const hosts = new Set<string>();
+  for (const entry of manifest.entries) {
+    try {
+      hosts.add(new URL(entry.url).host);
+    } catch {
+      // An entry with an unreadable address just takes no part in the decision
+    }
+  }
+  return hosts;
+};
+
+/**
+ * Two runs of one site on different hosts (production and a preview
+ * deployment) share no addresses, so they are paired by path instead.
+ * Exported for tests.
+ */
+export function matchMode(oldManifest: Manifest, newManifest: Manifest): 'url' | 'path' {
+  const oldHosts = hostsOf(oldManifest);
+  const newHosts = hostsOf(newManifest);
+  if (oldHosts.size !== 1 || newHosts.size !== 1) return 'url';
+  return [...oldHosts][0] === [...newHosts][0] ? 'url' : 'path';
+}
+
+function pathKey(entry: ManifestEntry): string {
+  try {
+    const { pathname, search } = new URL(entry.url);
+    return `${entry.viewport}|${pathname}${search}`;
+  } catch {
+    return entryKey(entry);
+  }
+}
+
+/**
+ * Drops the run's own host from the addresses a page recorded, so a page
+ * that points at itself on each host is not reported as changed.
+ */
+function withoutOwnHost(entry: ManifestEntry): PageFacts | undefined {
+  if (!entry.page) return entry.page;
+  let origin: string;
+  try {
+    origin = new URL(entry.url).origin;
+  } catch {
+    return entry.page;
+  }
+  const strip = (value: string | null | undefined) =>
+    typeof value === 'string' && value.startsWith(origin) ? value.slice(origin.length) || '/' : value;
+  return {
+    ...entry.page,
+    ...('finalUrl' in entry.page ? { finalUrl: strip(entry.page.finalUrl) as typeof entry.page.finalUrl } : {}),
+    ...('canonical' in entry.page ? { canonical: strip(entry.page.canonical) as typeof entry.page.canonical } : {}),
+  };
+}
+
 export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
   const oldDir = resolve(opts.oldDir);
   const newDir = resolve(opts.newDir);
@@ -442,8 +502,10 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
   const isChange = (pixels: number, ratio: number) => pixels > minPixels && ratio > threshold;
 
   const [oldManifest, newManifest] = await Promise.all([loadManifest(oldDir), loadManifest(newDir)]);
-  const oldByKey = new Map(oldManifest.entries.map((e) => [entryKey(e), e]));
-  const newByKey = new Map(newManifest.entries.map((e) => [entryKey(e), e]));
+  const matchedBy = matchMode(oldManifest, newManifest);
+  const keyOf = matchedBy === 'path' ? pathKey : entryKey;
+  const oldByKey = new Map(oldManifest.entries.map((e) => [keyOf(e), e]));
+  const newByKey = new Map(newManifest.entries.map((e) => [keyOf(e), e]));
 
   await mkdir(reportDir, { recursive: true });
 
@@ -538,7 +600,10 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
       }
 
       page.visualChange = isChange(page.changedPixels, page.ratio) || page.sizeChanged;
-      page.factChanges = compareFacts(before.page, after.page);
+      page.factChanges =
+        matchedBy === 'path'
+          ? compareFacts(withoutOwnHost(before), withoutOwnHost(after))
+          : compareFacts(before.page, after.page);
       const factsMatter = page.factChanges.some((c) => c.kind !== 'info');
       if (page.visualChange || factsMatter) page.status = 'changed';
       // Context-only differences are not worth reporting on an unchanged page
@@ -567,6 +632,7 @@ export async function diffRuns(opts: DiffOptions): Promise<DiffResult> {
     newCapturedAt: newManifest.capturedAt,
     minPixels,
     threshold,
+    matchedBy,
     pages,
     counts,
   };

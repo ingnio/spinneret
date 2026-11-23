@@ -6,6 +6,7 @@ export const HELP_TEXT = `Spinneret — crawl a website and capture full-page sc
 Usage:
   spinneret <url> [options]
   spinneret diff <old-run> <new-run> [options]    Compare two capture folders
+  spinneret install [options]                     Download the browser ahead of time
 
 Output:
   -o, --out <dir>            Folder for screenshots (default: ./spinneret-<host>-<timestamp>)
@@ -45,7 +46,13 @@ Session:
                              The password is read from SPINNERET_LOGIN_PASSWORD
       --headed               Show the browser window
 
+Settings file:
+      --config <file>        Read options from this file (default: spinneret.json
+                             in the current folder, when there is one)
+      --no-config            Ignore spinneret.json
+
   -h, --help                 Show this help
+      --version              Print the version
 
 Patterns: a pattern starting with / matches from the start of the path
 (/docs/); anything else matches anywhere (print). * is a wildcard and a
@@ -59,17 +66,39 @@ Comparing runs (spinneret diff):
                              differing pixels, for noisy sites (default: 0).
                              A page with 20 or fewer differing pixels always
                              counts as unchanged, unless its text changed.
+      --summary <file>       Also write a Markdown summary, for a pull request
+                             or a build's summary page
+      --junit <file>         Also write JUnit XML, one test case per page
       --json                 Print the comparison as JSON on stdout
   -q, --quiet                No progress output on stderr
   Writes index.html, diff.json and one highlighted image per changed page.
+  Runs of the same site on two different hosts (production and a preview
+  deployment) are matched by path.
   Exit codes: 0 no differences, 1 differences found, 2 invalid usage,
   3 the runs could not be compared.
+
+Getting the browser (spinneret install):
+  Spinneret downloads its browser the first time it needs it. In a build
+  pipeline, run this first so the download is its own, cacheable step.
+      --full                 Also download the full browser used by --headed
+      --with-deps            Also install the system libraries the browser
+                             needs (Linux; uses the package manager, as root)
+  -q, --quiet                No progress output on stderr
+
+Settings file (spinneret.json):
+  Any long option, without the dashes, as a JSON key: "max-pages" or
+  "maxPages". "url" sets the default start address and "diff" holds options
+  for spinneret diff. Options on the command line win. Cookies and the login
+  password cannot be set in the file.
+    { "url": "https://example.com", "viewport": [1280, 375],
+      "exclude": ["/blog/"], "diff": { "threshold": 0.1 } }
 
 Examples:
   spinneret https://example.com --map-only
   spinneret https://example.com -o shots --viewport 1280,375 --pdf
   spinneret https://example.com/docs/ --include /docs/ --max-pages 50 --json
   spinneret diff shots-monday shots-friday
+  spinneret diff before after --summary summary.md --junit results.xml
 `;
 
 /** Thrown for bad command lines; the runner prints the message and exits 2. */
@@ -104,11 +133,23 @@ function parseCookie(raw: string, domain: string): CookieParam {
   return { name: raw.slice(0, eq).trim(), value: raw.slice(eq + 1), domain };
 }
 
-export function parseCliArgs(argv: string[], env: Record<string, string | undefined> = {}): CliOptions {
+/** Defaults read from a settings file, already in command-line form. */
+export interface ArgDefaults {
+  url?: string;
+  args: string[];
+}
+
+export function parseCliArgs(
+  argv: string[],
+  env: Record<string, string | undefined> = {},
+  defaults: ArgDefaults = { args: [] },
+): CliOptions {
   let parsed;
   try {
     parsed = parseArgs({
-      args: argv,
+      // Defaults come first: for a repeated option the last value wins, so
+      // the command line overrides the file
+      args: [...defaults.args, ...argv],
       allowPositionals: true,
       options: {
         out: { type: 'string', short: 'o' },
@@ -147,7 +188,8 @@ export function parseCliArgs(argv: string[], env: Record<string, string | undefi
     throw new UsageError(err instanceof Error ? err.message : String(err));
   }
 
-  const { values, positionals } = parsed;
+  const { values } = parsed;
+  const positionals = parsed.positionals.length === 0 && defaults.url ? [defaults.url] : parsed.positionals;
   const blank = {
     url: '',
     outDir: null,
@@ -266,18 +308,24 @@ export interface DiffCliOptions {
   threshold: number;
   json: boolean;
   quiet: boolean;
+  /** Where to write a Markdown summary, if asked for. */
+  summaryFile: string | null;
+  /** Where to write JUnit XML, if asked for. */
+  junitFile: string | null;
 }
 
 /** Parses the arguments that follow `spinneret diff`. */
-export function parseDiffArgs(argv: string[]): DiffCliOptions {
+export function parseDiffArgs(argv: string[], defaultArgs: string[] = []): DiffCliOptions {
   let parsed;
   try {
     parsed = parseArgs({
-      args: argv,
+      args: [...defaultArgs, ...argv],
       allowPositionals: true,
       options: {
         out: { type: 'string', short: 'o' },
         threshold: { type: 'string' },
+        summary: { type: 'string' },
+        junit: { type: 'string' },
         json: { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
@@ -288,7 +336,7 @@ export function parseDiffArgs(argv: string[]): DiffCliOptions {
   }
 
   const { values, positionals } = parsed;
-  const base = { oldDir: '', newDir: '', outDir: null, threshold: 0, json: false, quiet: false };
+  const base = { oldDir: '', newDir: '', outDir: null, threshold: 0, json: false, quiet: false, summaryFile: null, junitFile: null };
   if (values.help) return { help: true, ...base };
 
   if (positionals.length !== 2) {
@@ -311,6 +359,44 @@ export function parseDiffArgs(argv: string[]): DiffCliOptions {
     outDir: values.out ?? null,
     threshold,
     json: Boolean(values.json),
+    quiet: Boolean(values.quiet),
+    summaryFile: values.summary ?? null,
+    junitFile: values.junit ?? null,
+  };
+}
+
+export interface InstallCliOptions {
+  help: boolean;
+  /** Also fetch the full browser that --headed uses. */
+  full: boolean;
+  /** Also install the system libraries the browser needs (Linux). */
+  withDeps: boolean;
+  quiet: boolean;
+}
+
+/** Parses the arguments that follow `spinneret install`. */
+export function parseInstallArgs(argv: string[]): InstallCliOptions {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        full: { type: 'boolean' },
+        'with-deps': { type: 'boolean' },
+        quiet: { type: 'boolean', short: 'q' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err));
+  }
+  const { values, positionals } = parsed;
+  if (positionals.length > 0) throw new UsageError(`install takes no arguments, got "${positionals.join(' ')}"`);
+  return {
+    help: Boolean(values.help),
+    full: Boolean(values.full),
+    withDeps: Boolean(values['with-deps']),
     quiet: Boolean(values.quiet),
   };
 }

@@ -48,3 +48,58 @@ jobs:
       - run: New-Item -ItemType Directory -Force dist
       - run: cargo check --locked
         working-directory: src-tauri
+
+  cli-e2e:
+    name: CLI end to end (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: sidecar/package-lock.json
+      - run: npm ci
+        working-directory: sidecar
+      - name: Build and install the npm package
+        run: |
+          node scripts/build-npm.mjs
+          npm install -g "$(npm pack ./dist-npm | tail -1)"
+      - name: Download the browser
+        run: spinneret install ${{ runner.os == 'Linux' && '--with-deps' || '' }}
+      - name: Capture, compare and check the result
+        run: bash scripts/e2e-cli.sh spinneret "$GITHUB_WORKSPACE/sidecar/tests/fixtures/site.mjs" "$RUNNER_TEMP/e2e"
+
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Serve the fixture site, before and after
+        run: |
+          node sidecar/tests/fixtures/site.mjs 8791 &
+          node sidecar/tests/fixtures/site.mjs 8792 v2 &
+          sleep 1
+      - uses: ./
+        id: diff
+        with:
+          baseline-url: http://127.0.0.1:8791/
+          url: http://127.0.0.1:8792/
+          args: --screenshot-delay 0
+          fail-on-diff: 'false'
+          artifact-name: spinneret-report-ci
+      - name: Check what the action reported
+        run: |
+          echo "differs=${{ steps.diff.outputs.differs }} changed=${{ steps.diff.outputs.changed }} added=${{ steps.diff.outputs.added }} removed=${{ steps.diff.outputs.removed }}"
+          test "${{ steps.diff.outputs.differs }}" = "true"
+          test "${{ steps.diff.outputs.changed }}" = "1"
+          test "${{ steps.diff.outputs.added }}" = "1"
+          test "${{ steps.diff.outputs.removed }}" = "1"
+          test -f "${{ steps.diff.outputs.report-dir }}/index.html"

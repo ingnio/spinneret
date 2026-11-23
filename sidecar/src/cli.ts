@@ -1,10 +1,24 @@
 // Command-line front end for the Spinneret engine. It builds the same crawl
 // and screenshot commands the desktop app sends and runs them in-process.
 
-import { join, resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { handleCommand, setLogEnabled, shutdown } from './index.js';
-import { HELP_TEXT, parseCliArgs, parseDiffArgs, UsageError, type CliOptions, type DiffCliOptions } from './cli-args.js';
+import {
+  HELP_TEXT,
+  parseCliArgs,
+  parseDiffArgs,
+  parseInstallArgs,
+  UsageError,
+  type CliOptions,
+  type DiffCliOptions,
+  type InstallCliOptions,
+} from './cli-args.js';
 import { diffRuns, DiffError } from './diff.js';
+import { renderJUnit, renderMarkdownSummary } from './ci-output.js';
+import { extractConfigFlag, loadConfig } from './config.js';
+import { installBrowser, type SetupProgress } from './browsers.js';
+import { SPINNERET_VERSION } from './manifest.js';
 import type { Response } from './protocol.js';
 
 interface PageResult {
@@ -224,15 +238,87 @@ async function runDiff(opts: DiffCliOptions): Promise<number> {
   progress(
     `${counts.changed} changed, ${counts.added} added, ${counts.removed} removed, ${counts.unchanged} unchanged`,
   );
+
+  try {
+    for (const [file, render] of [
+      [opts.summaryFile, renderMarkdownSummary],
+      [opts.junitFile, renderJUnit],
+    ] as const) {
+      if (!file) continue;
+      const target = resolve(file);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, render(result));
+    }
+  } catch (err) {
+    process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
+    return 3;
+  }
   process.stdout.write((opts.json ? JSON.stringify(result, null, 2) : result.reportFile) + '\n');
   return counts.changed + counts.added + counts.removed > 0 ? 1 : 0;
 }
 
-export async function main(argv: string[]): Promise<number> {
+async function runInstall(opts: InstallCliOptions): Promise<number> {
+  let last = '';
+  const report = (p: SetupProgress) => {
+    if (opts.quiet || p.stage !== 'downloading') return;
+    const line =
+      p.percent === undefined ? `Downloading ${p.label ?? 'the browser'}` : `  ${p.label ?? 'browser'}: ${p.percent}% of ${p.size}`;
+    if (line !== last) process.stderr.write(line + '\n');
+    last = line;
+  };
+  try {
+    await installBrowser('chromium-headless-shell', report, { withDeps: opts.withDeps });
+    if (opts.full) await installBrowser('chromium', report);
+  } catch (err) {
+    process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
+    return 1;
+  }
+  if (!opts.quiet) process.stderr.write('The browser is ready.\n');
+  return 0;
+}
+
+const usageFailure = (err: unknown): number => {
+  if (!(err instanceof UsageError)) throw err;
+  process.stderr.write(`${err.message}\n\nRun with --help for usage.\n`);
+  return 2;
+};
+
+export async function main(rawArgv: string[]): Promise<number> {
+  const wantsHelp = rawArgv.includes('--help') || rawArgv.includes('-h');
+  if (rawArgv.includes('--version') && !wantsHelp) {
+    process.stdout.write(`${SPINNERET_VERSION}\n`);
+    return 0;
+  }
+
+  if (rawArgv[0] === 'install') {
+    let installOpts: InstallCliOptions;
+    try {
+      installOpts = parseInstallArgs(rawArgv.slice(1));
+    } catch (err) {
+      return usageFailure(err);
+    }
+    if (installOpts.help) {
+      process.stdout.write(HELP_TEXT);
+      return 0;
+    }
+    return runInstall(installOpts);
+  }
+
+  // Options kept in spinneret.json, or in the file named by --config
+  let argv: string[];
+  let config;
+  try {
+    const extracted = extractConfigFlag(rawArgv);
+    argv = extracted.rest;
+    config = extracted.disabled || wantsHelp ? null : await loadConfig(extracted.path, process.cwd());
+  } catch (err) {
+    return usageFailure(err);
+  }
+
   if (argv[0] === 'diff') {
     let diffOpts: DiffCliOptions;
     try {
-      diffOpts = parseDiffArgs(argv.slice(1));
+      diffOpts = parseDiffArgs(argv.slice(1), config?.diffArgs);
     } catch (err) {
       if (err instanceof UsageError) {
         process.stderr.write(`${err.message}\n\nRun with --help for usage.\n`);
@@ -249,7 +335,7 @@ export async function main(argv: string[]): Promise<number> {
 
   let opts: CliOptions;
   try {
-    opts = parseCliArgs(argv, process.env);
+    opts = parseCliArgs(argv, process.env, config ? { url: config.url, args: config.captureArgs } : undefined);
   } catch (err) {
     if (err instanceof UsageError) {
       process.stderr.write(`${err.message}\n\nRun with --help for usage.\n`);

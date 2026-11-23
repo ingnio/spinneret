@@ -141,6 +141,8 @@ describe('parseDiffArgs', () => {
       threshold: 0,
       json: false,
       quiet: false,
+      summaryFile: null,
+      junitFile: null,
     });
   });
 

@@ -28,6 +28,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **HTML Report** — Every run gets a browsable gallery of its screenshots, with previews and a URL filter
 - **Visual Diff** — Compare two captures of a site and get a report of what changed
 - **Command Line** — Run crawls and captures from scripts, with JSON output
+- **Continuous Integration** — An npm package for build machines, a settings file, Markdown and JUnit output, and a GitHub Action
 - **Headed Mode** — Watch the browser navigate in real time for debugging
 
 ## Architecture
@@ -180,13 +181,99 @@ spinneret https://example.com -o after
 spinneret diff before after
 ```
 
-`diff` matches pages by URL and viewport, compares them pixel by pixel, and writes a report to `after/diff-report/index.html`. Each page is listed as changed, added, removed or unchanged. A changed page's card shows the area that changed, before and after, and lists what else differs, such as a new title or new console errors. Clicking a card opens a viewer with side-by-side, slider and highlight views, with each changed area boxed and numbered. The same results, including the coordinates of every changed area, are saved as `diff.json`.
+`diff` matches pages by URL and viewport (or by path, when the two runs are of [different hosts](#production-against-a-preview)), compares them pixel by pixel, and writes a report to `after/diff-report/index.html`. Each page is listed as changed, added, removed or unchanged. A changed page's card shows the area that changed, before and after, and lists what else differs, such as a new title or new console errors. Clicking a card opens a viewer with side-by-side, slider and highlight views, with each changed area boxed and numbered. The same results, including the coordinates of every changed area, are saved as `diff.json`.
 
 A page counts as changed when more than 20 pixels differ, its size changed, or what was recorded about it changed: its text, title, main heading, status, or its console errors and failed requests. Anti-aliasing and barely visible colour shifts are ignored, and animations are frozen during capture so an unchanged page produces an identical image each time. For sites with content that varies between visits, hide it with **Hide Elements** in both runs, or raise the bar with `--threshold <percent>`.
 
 The exit code is `0` when nothing differs, `1` when something does, `2` for an invalid command line and `3` if the runs can't be compared, so `spinneret diff` can gate a deploy script. Both runs must have been captured by a version of Spinneret that writes the manifest.
 
 A change that shifts everything below it, such as a new banner at the top, shows as a large difference because the comparison is pixel by pixel.
+
+## Continuous Integration
+
+The command-line tool also runs without the desktop app, on Windows and Linux build machines, so a pipeline can capture a site and fail when it changes. (macOS is exercised by this repository's CI but has had no other testing.)
+
+### Without the desktop app
+
+The tool is packaged for npm as `@ingnio/spinneret`. It needs Node 20 or later.
+
+```bash
+npm install --save-dev @ingnio/spinneret
+npx spinneret install --with-deps     # the browser, and on Linux the system libraries it needs
+npx spinneret https://example.com -o shots
+```
+
+`spinneret install` downloads the browser as its own step, so a pipeline can cache it instead of fetching it in the middle of a capture. `--with-deps` is only needed on Linux; add `--full` to also fetch the full browser that `--headed` uses. Installed this way, the browser lives in Playwright's cache (`~/.cache/ms-playwright` on Linux, `%LOCALAPPDATA%\ms-playwright` on Windows).
+
+To build the package from a checkout: `npm run build:npm`, which writes it to `dist-npm/`.
+
+### Production against a preview
+
+The two runs given to `spinneret diff` do not have to be of the same address. When each run captured a single, different host, pages are matched by path, so a preview deployment can be compared with production in one job:
+
+```bash
+spinneret https://example.com -o production
+spinneret https://pr-42.preview.example.com -o preview
+spinneret diff production preview --summary summary.md --junit results.xml
+```
+
+Capturing both in the same job also keeps the comparison fair: fonts and text rendering differ between operating systems, so a baseline captured on a Windows PC shows false changes against a capture made on a Linux runner.
+
+- `--summary <file>` writes a Markdown summary of what differs, ready for a pull request comment or a job's summary page.
+- `--junit <file>` writes JUnit XML with one test case per page and width, so a CI system lists changed pages the way it lists failing tests.
+
+### Settings file
+
+Options can live in a `spinneret.json` in the folder the command runs from, rather than being repeated in every script. Keys are the long option names, written as on the command line (`"max-pages"`) or in camelCase (`"maxPages"`):
+
+```json
+{
+  "url": "https://example.com",
+  "viewport": [1280, 375],
+  "maxPages": 200,
+  "exclude": ["/blog/", "/tag/"],
+  "hide": ["#chat-widget"],
+  "diff": { "threshold": 0.1 }
+}
+```
+
+`url` is the start address used when none is given, and `diff` holds options for `spinneret diff`. Anything on the command line wins; for options that can repeat, such as `exclude`, the command line adds to the file. Use `--config <file>` to read a different file and `--no-config` to ignore one. Cookies and the login password are secrets and are refused in the file: pass cookies with `--cookie` and the password in `SPINNERET_LOGIN_PASSWORD`.
+
+### GitHub Actions
+
+This repository is also a GitHub Action. It captures a baseline and the new version in the same job, compares them, puts the summary on the job page, and uploads the report with its before and after images as an artifact:
+
+```yaml
+name: Visual diff
+on: pull_request
+
+jobs:
+  spinneret:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          # for spinneret.json, if you keep one
+      - uses: ingnio/spinneret@v0
+        with:
+          baseline-url: https://example.com
+          url: https://pr-${{ github.event.number }}.preview.example.com
+          args: --viewport 1280,375 --max-pages 100
+```
+
+| Input | Default | What it does |
+|---|---|---|
+| `url` | from the settings file | The site to capture |
+| `baseline-url` | | The site to compare against, captured in the same job |
+| `baseline-dir` | | A folder holding an earlier run, instead of `baseline-url` |
+| `config` | `spinneret.json` if present | Path to a settings file |
+| `args` | | Extra options for both captures |
+| `output-dir` | `spinneret-output` | Where captures and the report are written |
+| `fail-on-diff` | `true` | Fail the step when pages differ; `false` reports only |
+| `upload-artifact` | `true` | Upload the captures and report |
+| `artifact-name` | `spinneret-report` | Name of the uploaded artifact |
+
+Outputs are `differs` (`true` or `false`), `changed`, `added` and `removed` (page counts) and `report-dir`. For a site behind a login, set `SPINNERET_LOGIN_PASSWORD` from a secret in the step's `env` and pass `--login-url` and `--login-user` in `args`.
+
+The action builds the tool from its own source, so it does not depend on the npm package being published. The `v0` tag has to exist in this repository for `ingnio/spinneret@v0` to resolve.
 
 ## The Manifest
 

@@ -17,7 +17,8 @@
     "build:all:offline": "node scripts/build-sidecar.mjs --bundle-browser && npm run tauri build",
     "cli": "npm --prefix sidecar run cli --",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:npm": "node scripts/build-npm.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.10.1",

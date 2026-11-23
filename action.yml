@@ -1,0 +1,183 @@
+name: Spinneret visual diff
+description: Capture every page of a site and compare it with a baseline, such as production against a preview deployment.
+author: ingnio
+branding:
+  icon: camera
+  color: blue
+
+inputs:
+  url:
+    description: The site to capture (the new version). May be left out when the settings file has a "url".
+    required: false
+    default: ''
+  baseline-url:
+    description: The site to compare against (the old version, usually production). Captured in the same job, so both runs render on the same machine.
+    required: false
+    default: ''
+  baseline-dir:
+    description: A folder holding an earlier Spinneret run to compare against, instead of baseline-url.
+    required: false
+    default: ''
+  config:
+    description: Path to a settings file. Defaults to spinneret.json in the working directory when there is one.
+    required: false
+    default: ''
+  args:
+    description: Extra options for both captures, as on the command line (for example "--max-pages 100 --viewport 1280,375").
+    required: false
+    default: ''
+  output-dir:
+    description: Where the captures and the comparison report are written.
+    required: false
+    default: spinneret-output
+  fail-on-diff:
+    description: Fail the step when pages differ. Set to "false" to report only.
+    required: false
+    default: 'true'
+  upload-artifact:
+    description: Upload the captures and report as a build artifact.
+    required: false
+    default: 'true'
+  artifact-name:
+    description: Name of the uploaded artifact.
+    required: false
+    default: spinneret-report
+
+outputs:
+  differs:
+    description: '"true" when at least one page changed, was added or was removed.'
+    value: ${{ steps.run.outputs.differs }}
+  changed:
+    description: Number of pages that changed.
+    value: ${{ steps.run.outputs.changed }}
+  added:
+    description: Number of pages only in the new run.
+    value: ${{ steps.run.outputs.added }}
+  removed:
+    description: Number of pages only in the baseline.
+    value: ${{ steps.run.outputs.removed }}
+  report-dir:
+    description: Folder holding the comparison report (index.html), or the capture's own report when there was no baseline.
+    value: ${{ steps.run.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+
+    - name: Read the browser version
+      id: versions
+      shell: bash
+      run: |
+        node -e "console.log('playwright=' + require(process.argv[1]).packages['node_modules/playwright'].version)" \
+          "$GITHUB_ACTION_PATH/sidecar/package-lock.json" >> "$GITHUB_OUTPUT"
+
+    # The browser is the slow part to fetch; it only changes with Playwright
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/Library/Caches/ms-playwright
+          ~\AppData\Local\ms-playwright
+        key: spinneret-browser-${{ runner.os }}-${{ steps.versions.outputs.playwright }}
+
+    - name: Set up Spinneret
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/sidecar"
+        npm ci --no-audit --no-fund
+        npx esbuild src/cli-main.ts --bundle --platform=node --target=node20 --format=esm \
+          "--banner:js=import{createRequire}from'module';const require=createRequire(import.meta.url);" \
+          --outfile=.action/spinneret.mjs \
+          --external:playwright --external:playwright-core --external:sharp \
+          '--define:process.env.SPINNERET_SIDECAR_MAIN="0"'
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          node .action/spinneret.mjs install --with-deps
+        else
+          node .action/spinneret.mjs install
+        fi
+
+    - name: Capture and compare
+      id: run
+      shell: bash
+      env:
+        SPIN_URL: ${{ inputs.url }}
+        SPIN_BASELINE_URL: ${{ inputs.baseline-url }}
+        SPIN_BASELINE_DIR: ${{ inputs.baseline-dir }}
+        SPIN_CONFIG: ${{ inputs.config }}
+        SPIN_ARGS: ${{ inputs.args }}
+        SPIN_OUT: ${{ inputs.output-dir }}
+        SPIN_FAIL_ON_DIFF: ${{ inputs.fail-on-diff }}
+      run: |
+        spinneret() { node "$GITHUB_ACTION_PATH/sidecar/.action/spinneret.mjs" "$@"; }
+        config=()
+        if [ -n "$SPIN_CONFIG" ]; then config=(--config "$SPIN_CONFIG"); fi
+        if [ -n "$SPIN_BASELINE_URL" ] && [ -n "$SPIN_BASELINE_DIR" ]; then
+          echo "::error::Give baseline-url or baseline-dir, not both."
+          exit 2
+        fi
+        mkdir -p "$SPIN_OUT"
+
+        # $SPIN_ARGS is split into words on purpose: it holds several options
+        if [ -n "$SPIN_BASELINE_URL" ]; then
+          echo "::group::Capture the baseline: $SPIN_BASELINE_URL"
+          spinneret "$SPIN_BASELINE_URL" "${config[@]}" $SPIN_ARGS -o "$SPIN_OUT/baseline"
+          echo "::endgroup::"
+          SPIN_BASELINE_DIR="$SPIN_OUT/baseline"
+        fi
+
+        echo "::group::Capture ${SPIN_URL:-the site in the settings file}"
+        if [ -n "$SPIN_URL" ]; then
+          spinneret "$SPIN_URL" "${config[@]}" $SPIN_ARGS -o "$SPIN_OUT/current"
+        else
+          spinneret "${config[@]}" $SPIN_ARGS -o "$SPIN_OUT/current"
+        fi
+        echo "::endgroup::"
+
+        if [ -z "$SPIN_BASELINE_DIR" ]; then
+          echo "differs=false" >> "$GITHUB_OUTPUT"
+          echo "report-dir=$SPIN_OUT/current" >> "$GITHUB_OUTPUT"
+          echo "No baseline was given, so there is nothing to compare. The capture is in $SPIN_OUT/current."
+          exit 0
+        fi
+
+        echo "::group::Compare"
+        set +e
+        spinneret diff "$SPIN_BASELINE_DIR" "$SPIN_OUT/current" "${config[@]}" \
+          -o "$SPIN_OUT/diff" --summary "$SPIN_OUT/summary.md" --junit "$SPIN_OUT/results.xml" --json > "$SPIN_OUT/diff-result.json"
+        code=$?
+        set -e
+        echo "::endgroup::"
+        if [ "$code" != "0" ] && [ "$code" != "1" ]; then
+          echo "::error::The runs could not be compared (exit code $code)."
+          exit "$code"
+        fi
+
+        cat "$SPIN_OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        node -e '
+          const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+          const pages = { changed: new Set(), added: new Set(), removed: new Set() };
+          for (const p of r.pages) pages[p.status]?.add(p.url);
+          for (const [k, v] of Object.entries(pages)) console.log(k + "=" + v.size);
+        ' "$SPIN_OUT/diff-result.json" >> "$GITHUB_OUTPUT"
+        echo "report-dir=$SPIN_OUT/diff" >> "$GITHUB_OUTPUT"
+
+        if [ "$code" = "1" ]; then
+          echo "differs=true" >> "$GITHUB_OUTPUT"
+          if [ "$SPIN_FAIL_ON_DIFF" = "true" ]; then
+            echo "::error::Pages differ from the baseline. See the job summary and the uploaded report."
+            exit 1
+          fi
+          echo "::warning::Pages differ from the baseline. See the job summary and the uploaded report."
+        else
+          echo "differs=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: actions/upload-artifact@v4
+      if: ${{ always() && inputs.upload-artifact == 'true' }}
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.output-dir }}
+        if-no-files-found: ignore
