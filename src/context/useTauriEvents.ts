@@ -75,8 +75,24 @@ export function useTauriEvents() {
           });
           break;
 
+        case 'setup-progress':
+          dispatch({
+            type: 'ENGINE_PROGRESS',
+            stage: msg.stage as 'starting' | 'downloading',
+            label: (msg.label as string | null) ?? undefined,
+            percent: (msg.percent as number | null) ?? undefined,
+            size: (msg.size as string | null) ?? undefined,
+          });
+          break;
+
+        case 'setup-complete':
+          dispatch({ type: 'ENGINE_READY' });
+          break;
+
         case 'error':
-          dispatch({ type: 'SIDECAR_ERROR', error: msg.error as string });
+          // A failed browser setup has its own screen, with a retry
+          if (msg.id.startsWith('prepare-')) dispatch({ type: 'ENGINE_ERROR', error: msg.error as string });
+          else dispatch({ type: 'SIDECAR_ERROR', error: msg.error as string });
           break;
       }
     });

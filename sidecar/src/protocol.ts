@@ -16,6 +16,13 @@ export interface PingCommand {
   type: 'ping';
 }
 
+/** Gets the browser ready, downloading it first if this is the first run. */
+export interface PrepareCommand {
+  id: string;
+  type: 'prepare';
+  headless?: boolean;
+}
+
 export interface CrawlCommand {
   id: string;
   type: 'crawl';
@@ -79,7 +86,7 @@ export interface CancelScreenshotsCommand {
   type: 'cancel-screenshots';
 }
 
-export type Command = PingCommand | CrawlCommand | ScreenshotCommand | CancelCrawlCommand | CancelScreenshotsCommand;
+export type Command = PingCommand | PrepareCommand | CrawlCommand | ScreenshotCommand | CancelCrawlCommand | CancelScreenshotsCommand;
 
 // --- Outbound responses (Sidecar → Tauri) ---
 
@@ -157,6 +164,20 @@ export interface ScreenshotReportResponse {
   file: string;
 }
 
+export interface SetupProgressResponse {
+  id: string;
+  type: 'setup-progress';
+  stage: 'starting' | 'downloading';
+  label?: string;
+  percent?: number;
+  size?: string;
+}
+
+export interface SetupCompleteResponse {
+  id: string;
+  type: 'setup-complete';
+}
+
 export interface ErrorResponse {
   id: string;
   type: 'error';
@@ -173,11 +194,13 @@ export type Response =
   | ScreenshotPdfResponse
   | ScreenshotVideoResponse
   | ScreenshotReportResponse
+  | SetupProgressResponse
+  | SetupCompleteResponse
   | ErrorResponse;
 
 // --- Parsing & Serialization ---
 
-const VALID_COMMAND_TYPES = new Set(['ping', 'crawl', 'screenshot', 'cancel-crawl', 'cancel-screenshots']);
+const VALID_COMMAND_TYPES = new Set(['ping', 'prepare', 'crawl', 'screenshot', 'cancel-crawl', 'cancel-screenshots']);
 
 export function parseCommand(line: string): Command {
   const parsed = JSON.parse(line);

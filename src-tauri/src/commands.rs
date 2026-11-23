@@ -39,6 +39,22 @@ impl AppState {
     }
 }
 
+/// Gets the browser ready, downloading it on a first run. Progress and the
+/// result arrive as sidecar messages whose id starts with "prepare-".
+#[tauri::command]
+pub async fn prepare_engine(state: State<'_, AppState>, headless: bool) -> Result<String, String> {
+    let id = format!("prepare-{}", state.next_id());
+    let cmd = SidecarCommand::Prepare {
+        id: id.clone(),
+        headless,
+    };
+
+    let sidecar = state.sidecar_or_err()?;
+    let sidecar = sidecar.as_ref().unwrap();
+    sidecar.send(&cmd)?;
+    Ok(id)
+}
+
 #[tauri::command]
 pub async fn start_crawl(
     state: State<'_, AppState>,

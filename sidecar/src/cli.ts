@@ -33,6 +33,18 @@ async function run(opts: CliOptions): Promise<number> {
   };
   setLogEnabled(opts.verbose);
 
+  // A first run downloads the browser; without this the command would sit silent
+  let lastSetup = '';
+  const reportSetup = (msg: { stage: string; label?: string; percent?: number; size?: string }) => {
+    if (msg.stage !== 'downloading') return;
+    const line =
+      msg.percent === undefined
+        ? `Downloading ${msg.label ?? 'the browser'} (first run only)`
+        : `  ${msg.label ?? 'browser'}: ${msg.percent}% of ${msg.size}`;
+    if (line !== lastSetup) progress(line);
+    lastSetup = line;
+  };
+
   // --- Crawl
   const pages: PageResult[] = [];
   const unreachable: { url: string; reason: string }[] = [];
@@ -50,6 +62,9 @@ async function run(opts: CliOptions): Promise<number> {
       case 'page-unreachable':
         unreachable.push({ url: msg.url, reason: msg.reason });
         progress(`  unreachable ${msg.url} (${msg.reason})`);
+        break;
+      case 'setup-progress':
+        reportSetup(msg);
         break;
       case 'crawl-complete':
         summary = {
@@ -116,6 +131,9 @@ async function run(opts: CliOptions): Promise<number> {
             break;
           case 'screenshot-pdf':
             if (msg.status !== 'generating') pdf = { status: msg.status, file: msg.file, error: msg.error };
+            break;
+          case 'setup-progress':
+            reportSetup(msg);
             break;
           case 'screenshot-video':
             progress(

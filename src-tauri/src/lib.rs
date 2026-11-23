@@ -98,8 +98,8 @@ fn spawn_sidecar(
 
     sidecar.start_reader(callback.clone());
 
-    // Health check: ping/pong within 30 seconds (browser init can be slow on
-    // first launch or on machines with slow disks)
+    // Health check: ping/pong within 30 seconds. The sidecar answers as soon
+    // as it has started; the browser is prepared afterwards, on request.
     let ping = SidecarCommand::Ping {
         id: "health-1".to_string(),
     };
@@ -116,6 +116,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
+            commands::prepare_engine,
             commands::start_crawl,
             commands::start_screenshots,
             commands::cancel_crawl,

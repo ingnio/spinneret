@@ -1,6 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { CookieEntry, Settings } from '../context/AppContext';
 
+/** Starts the browser, downloading it on a first run. Progress arrives as sidecar events. */
+export async function prepareEngine(headless: boolean): Promise<string> {
+  return invoke('prepare_engine', { headless });
+}
+
 export async function startCrawl(
   url: string,
   maxDepth: number | null,

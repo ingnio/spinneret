@@ -15,7 +15,7 @@
  */
 
 import { execSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, existsSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const SIDECAR_DIR = join(ROOT, 'sidecar');
 const OUT_DIR = join(ROOT, 'src-tauri', 'resources', 'sidecar');
+// The app's identifier names its data folder, where the browser is kept
+const APP_IDENTIFIER = JSON.parse(
+  readFileSync(join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf8'),
+).identifier;
 
 console.log('=== Building Spinneret Sidecar ===\n');
 
@@ -111,24 +115,23 @@ if (existsSync(imgSrc)) {
   }
 }
 
-// 5. Download Chromium into the output directory so it ships with the installer.
-//    No runtime download needed — works offline from first launch.
-const BROWSERS_DIR = join(OUT_DIR, 'browsers');
-mkdirSync(BROWSERS_DIR, { recursive: true });
-const playwrightCli = join(OUT_NM, 'playwright-core', 'cli.js');
-
-const hasChromium = existsSync(BROWSERS_DIR) &&
-  readdirSync(BROWSERS_DIR).some(d => d.startsWith('chromium'));
-
-if (hasChromium) {
-  console.log('Chromium already downloaded, skipping...');
-} else {
-  console.log('Downloading Chromium (this may take a minute)...');
+// 5. The browser. By default it is NOT shipped: the app downloads it on first
+//    run, which keeps the installer and every update small. Pass
+//    --bundle-browser to build a self-contained installer for machines that
+//    cannot reach the download servers.
+const BUNDLE_BROWSER = process.argv.includes('--bundle-browser');
+if (BUNDLE_BROWSER) {
+  const BROWSERS_DIR = join(OUT_DIR, 'browsers');
+  mkdirSync(BROWSERS_DIR, { recursive: true });
+  const playwrightCli = join(OUT_NM, 'playwright-core', 'cli.js');
+  console.log('Downloading Chromium to bundle (this may take a minute)...');
   execSync(`"${process.execPath}" "${playwrightCli}" install chromium`, {
     env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: BROWSERS_DIR },
     stdio: 'inherit',
   });
-  console.log('Chromium downloaded.');
+  console.log('Chromium bundled.');
+} else {
+  console.log('Browser not bundled: the app downloads it on first run.');
 }
 
 // 6. Create a launcher script that points PLAYWRIGHT_BROWSERS_PATH at the
@@ -136,9 +139,16 @@ if (hasChromium) {
 const launcherContent = `\
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { existsSync, readdirSync } from 'fs';
+import { homedir } from 'os';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-process.env.PLAYWRIGHT_BROWSERS_PATH = join(__dirname, 'browsers');
+// A bundled browser (self-contained build) wins. Otherwise the browser lives
+// in the app's data folder, where it survives updates to the app itself.
+const bundled = join(__dirname, 'browsers');
+const hasBundled = existsSync(bundled) && readdirSync(bundled).some((d) => d.startsWith('chromium'));
+const dataDir = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local');
+process.env.PLAYWRIGHT_BROWSERS_PATH = hasBundled ? bundled : join(dataDir, '${APP_IDENTIFIER}', 'browsers');
 
 await import('./sidecar-bundle.mjs');
 `;

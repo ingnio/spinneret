@@ -51,7 +51,18 @@ export type CrawlStatus = 'idle' | 'crawling' | 'complete' | 'cancelled' | 'erro
 export type ScreenshotStatus = 'idle' | 'running' | 'complete' | 'error';
 export type PageScreenshotStatus = 'pending' | 'in-progress' | 'done' | 'failed';
 
+/** Whether the browser engine is usable yet, and what it is doing if not. */
+export interface EngineState {
+  status: 'starting' | 'downloading' | 'ready' | 'error';
+  /** What is being downloaded. */
+  label?: string;
+  percent?: number;
+  size?: string;
+  error?: string;
+}
+
 export interface AppState {
+  engine: EngineState;
   url: string;
   settings: Settings;
   pages: Map<string, PageNode>;
@@ -101,6 +112,7 @@ export const defaultSettings: Settings = {
 };
 
 export const initialState: AppState = {
+  engine: { status: 'starting' },
   url: '',
   settings: defaultSettings,
   pages: new Map(),
@@ -139,6 +151,9 @@ export type Action =
   | { type: 'SCREENSHOT_PDF'; status: 'generating' | 'done' | 'failed'; file?: string; error?: string }
   | { type: 'SCREENSHOT_REPORT'; file: string }
   | { type: 'RETRY_FAILED' }
+  | { type: 'ENGINE_PROGRESS'; stage: 'starting' | 'downloading'; label?: string; percent?: number; size?: string }
+  | { type: 'ENGINE_READY' }
+  | { type: 'ENGINE_ERROR'; error: string }
   | { type: 'SIDECAR_ERROR'; error: string }
   | { type: 'RESET' };
 
@@ -272,11 +287,33 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, screenshotStatus: 'running', screenshotProgress: progress, pdfStatus: 'idle', pdfFile: '', pdfError: '', reportFile: '' };
     }
 
+    case 'ENGINE_PROGRESS':
+      // A "starting" notice with no numbers must not wipe a download's progress
+      return {
+        ...state,
+        engine:
+          action.stage === 'downloading'
+            ? {
+                status: 'downloading',
+                label: action.label ?? state.engine.label,
+                percent: action.percent,
+                // A new download starts without the previous one's size
+                size: action.size ?? (action.label && action.label !== state.engine.label ? undefined : state.engine.size),
+              }
+            : { status: 'starting' },
+      };
+
+    case 'ENGINE_READY':
+      return { ...state, engine: { status: 'ready' } };
+
+    case 'ENGINE_ERROR':
+      return { ...state, engine: { status: 'error', error: action.error } };
+
     case 'SIDECAR_ERROR':
       return { ...state, crawlStatus: 'error', screenshotStatus: 'error', lastError: action.error };
 
     case 'RESET':
-      return { ...initialState, settings: state.settings };
+      return { ...initialState, settings: state.settings, engine: state.engine };
 
     default:
       return state;

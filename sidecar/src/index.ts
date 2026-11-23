@@ -7,6 +7,7 @@ import { parseCommand, serializeResponse, type Command, type CookieParam } from 
 import { crawl, type CrawlDeps } from './crawl.js';
 import { takeScreenshots, type ScreenshotDeps } from './screenshot.js';
 import { writeRunReport } from './run-report.js';
+import { installBrowser, isMissingBrowser, type SetupProgress } from './browsers.js';
 
 function emit(line: string): void {
   process.stdout.write(line + '\n');
@@ -39,17 +40,36 @@ function buildUserAgent(b: Browser): string {
   return `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`;
 }
 
-async function ensureBrowser(headless: boolean): Promise<void> {
-  if (browser && headless === currentHeadless) return;
+/**
+ * Makes sure a browser is running in the wanted mode. Returns true when it
+ * had to do something (start, or download and start), having reported each
+ * step through `onSetup` so the app can show what it is waiting for.
+ */
+async function ensureBrowser(headless: boolean, onSetup?: (progress: SetupProgress) => void): Promise<boolean> {
+  if (browser && headless === currentHeadless) return false;
 
   // Close existing browser if headless mode changed
   if (browser) {
     log(`Switching browser mode: headless=${headless}`);
     if (context) await context.close();
     await browser.close();
+    browser = null;
+    context = null;
   }
 
-  browser = await chromium.launch({ headless });
+  onSetup?.({ stage: 'starting' });
+  try {
+    browser = await chromium.launch({ headless });
+  } catch (err) {
+    if (!isMissingBrowser(err)) throw err;
+    // First run, or first use of the visible browser: fetch it, then start it
+    const kind = headless ? 'chromium-headless-shell' : 'chromium';
+    log(`Browser not installed; downloading ${kind}...`);
+    await installBrowser(kind, (progress) => onSetup?.(progress));
+    log('Browser downloaded.');
+    onSetup?.({ stage: 'starting' });
+    browser = await chromium.launch({ headless });
+  }
   const userAgent = buildUserAgent(browser);
   context = await browser.newContext({
     userAgent,
@@ -58,6 +78,15 @@ async function ensureBrowser(headless: boolean): Promise<void> {
   });
   currentHeadless = headless;
   log(`Browser initialized (headless=${headless}, ua=${userAgent}).`);
+  return true;
+}
+
+/** Runs ensureBrowser, relaying its progress and a final "ready" to the caller. */
+async function ensureBrowserReporting(headless: boolean, id: string, send: (json: string) => void): Promise<void> {
+  const worked = await ensureBrowser(headless, (progress) =>
+    send(serializeResponse({ id, type: 'setup-progress', ...progress })),
+  );
+  if (worked) send(serializeResponse({ id, type: 'setup-complete' }));
 }
 
 async function performLogin(loginUrl: string, username: string, password: string): Promise<void> {
@@ -226,10 +255,23 @@ export async function handleCommand(
       send(serializeResponse({ id: cmd.id, type: 'pong' }));
       break;
 
+    case 'prepare':
+      try {
+        await ensureBrowser(cmd.headless !== false, (progress) =>
+          send(serializeResponse({ id: cmd.id, type: 'setup-progress', ...progress })),
+        );
+        send(serializeResponse({ id: cmd.id, type: 'setup-complete' }));
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        log('Browser setup failed:', error);
+        send(serializeResponse({ id: cmd.id, type: 'error', error }));
+      }
+      break;
+
     case 'crawl': {
       if (!deps?.crawlDeps) {
         log(`Crawl headless=${cmd.headless}`);
-        await ensureBrowser(cmd.headless !== false);
+        await ensureBrowserReporting(cmd.headless !== false, cmd.id, send);
         await applyCookies(cmd.cookies);
         if (cmd.loginUrl && cmd.loginUsername && cmd.loginPassword) {
           try {
@@ -266,7 +308,7 @@ export async function handleCommand(
 
     case 'screenshot': {
       if (!deps?.screenshotDeps) {
-        await ensureBrowser(cmd.headless !== false);
+        await ensureBrowserReporting(cmd.headless !== false, cmd.id, send);
         await applyCookies(cmd.cookies);
       }
       const screenshotDeps = deps?.screenshotDeps
@@ -296,9 +338,8 @@ export async function handleCommand(
 }
 
 if (process.env.SPINNERET_SIDECAR_MAIN === '1') {
-  log('Sidecar starting...');
-
-  await ensureBrowser(true);
+  // The browser is started on request (the "prepare" command), not here, so
+  // the app can show its window and report progress straight away.
   log('Sidecar ready.');
 
   const rl = createInterface({ input: process.stdin, terminal: false });

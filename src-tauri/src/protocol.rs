@@ -23,6 +23,10 @@ pub enum SidecarCommand {
     Ping {
         id: String,
     },
+    Prepare {
+        id: String,
+        headless: bool,
+    },
     Crawl {
         id: String,
         url: String,
@@ -153,6 +157,16 @@ pub enum SidecarResponse {
     ScreenshotReport {
         id: String,
         file: String,
+    },
+    SetupProgress {
+        id: String,
+        stage: String,
+        label: Option<String>,
+        percent: Option<f64>,
+        size: Option<String>,
+    },
+    SetupComplete {
+        id: String,
     },
     Error {
         id: String,
