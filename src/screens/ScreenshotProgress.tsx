@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type CSSProperties } from 'react';
 import { StopCircle, RefreshCw, RotateCcw, FolderOpen, LayoutGrid, ArrowLeft, GitCompare } from 'lucide-react';
 import { displayPath } from '../lib/url';
 import { useAppState, useAppDispatch, useNotify } from '../context/AppContext';
@@ -122,8 +122,9 @@ export function ScreenshotProgress() {
         </div>
       </div>
 
-      <div className="progress-bar-container">
-        <div className="progress-bar" style={{ width: `${percent}%` }} />
+      {/* The bar's fill and the label's two colours both follow this one value. */}
+      <div className="progress-bar-container" style={{ '--progress': `${percent}%` } as CSSProperties}>
+        <div className="progress-bar" />
         <span className="progress-text">
           {completed} of {plural(total, 'screenshot')}
           {widths > 1 && ` (${plural(pageCount, 'page')} at ${plural(widths, 'width')})`}

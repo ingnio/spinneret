@@ -1175,6 +1175,14 @@ button {
 
 /* ─── Progress Bar ─── */
 
+/* How far along the capture is. Registered as a percentage so it can glide from
+   one value to the next, taking the fill and the label's colours with it. */
+@property --progress {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+
 .progress-bar-container {
   position: relative;
   height: 2.25rem;
@@ -1184,12 +1192,13 @@ button {
   margin-bottom: 1.25rem;
   overflow: hidden;
   flex-shrink: 0;
+  transition: --progress 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .progress-bar {
+  width: var(--progress);
   height: 100%;
   background: linear-gradient(90deg, var(--accent) 0%, #e0b35c 100%);
-  transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
 }
 
@@ -1200,16 +1209,21 @@ button {
   background: linear-gradient(90deg, transparent 60%, rgba(255, 255, 255, 0.1));
 }
 
+/* The label sits across the whole bar. Its letters are dark where the fill is
+   behind them and light where it is not, split exactly at the fill's edge. */
 .progress-text {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--text-primary);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  font-weight: 600;
   white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(90deg, var(--bg-deep) var(--progress), var(--text-primary) var(--progress));
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 /* ─── Screenshot List ─── */
