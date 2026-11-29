@@ -363,6 +363,9 @@ const SCRIPT = `
   const image = (src, widthPx, v, alt) => {
     const img = el('img');
     img.src = src; img.alt = alt;
+    // Otherwise pressing on a screenshot and moving starts the browser's own
+    // image drag, and the slider stops following the pointer.
+    img.draggable = false;
     img.style.width = ((widthPx || v.width || 1) / (v.width || widthPx || 1) * 100) + '%';
     return img;
   };
