@@ -93,7 +93,7 @@ Spinneret drives its own copy of Chromium rather than the browser you have insta
 
 - **First run**: the app downloads a headless browser (about 125 MB) and shows its progress. The `spinneret` command does the same the first time it is used. This happens once.
 - **Show Browser**: the first time you turn this on (or pass `--headed`), the full browser (about 210 MB) is downloaded the same way.
-- **Where it lives**: `%LOCALAPPDATA%\ingnio.spinneretrowsers`. It is kept when the app is updated. Uninstalling with the `.exe` installer removes it; after an `.msi` uninstall, delete that folder by hand.
+- **Where it lives**: `%LOCALAPPDATA%\ingnio.spinneret\browsers`. It is kept when the app is updated. Uninstalling with the `.exe` installer removes it; after an `.msi` uninstall, delete that folder by hand.
 - **If the download fails**: check your connection and choose Try Again. An interrupted download is picked up cleanly on the next start.
 
 In development (`npm run tauri dev`) the browser comes from Playwright's own cache, so run `npx playwright install chromium` in `sidecar/` once, or let the app fetch it on first start.
