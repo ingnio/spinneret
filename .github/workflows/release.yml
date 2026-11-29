@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the Windows installers and publishes them as a GitHub release.
+# Builds the Windows installers and the command-line package, and publishes them as a GitHub release.
 #
 # Push a version tag (v0.1.0) to publish. Run it by hand from the Actions tab to
 # check that the build still works: that keeps the installers as a build artifact
@@ -51,8 +51,11 @@ jobs:
         working-directory: sidecar
       - name: Build the sidecar, the app and its installers
         run: npm run build:all
+      # The same engine as an npm package, for build machines with no desktop.
+      - name: Build the command-line package
+        run: npm run build:npm
 
-      - name: Collect the installers
+      - name: Collect the installers and the command-line package
         run: |
           mkdir release
           cp src-tauri/target/release/bundle/nsis/*-setup.exe release/
@@ -60,6 +63,11 @@ jobs:
           # A copy whose name never changes, so one address always fetches the newest installer:
           # https://github.com/<owner>/<repo>/releases/latest/download/Spinneret-setup.exe
           cp src-tauri/target/release/bundle/nsis/*-setup.exe release/Spinneret-setup.exe
+          # The command-line package, and a copy of it whose name never changes, so a build
+          # machine can install the newest one without the npm registry:
+          # npm install -g https://github.com/<owner>/<repo>/releases/latest/download/spinneret.tgz
+          npm pack ./dist-npm --pack-destination release
+          cp release/ingnio-spinneret-*.tgz release/spinneret.tgz
           (cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@v4
@@ -81,6 +89,15 @@ jobs:
           The installer is not code-signed yet, so Windows may say the publisher is unknown. Choose **More info**, then **Run anyway**.
 
           The first time it starts, the app downloads its own browser (about 125 MB). This happens once.
+
+          ## On a build machine
+
+          The command-line tool installs on its own, on Windows or Linux, with Node 20 or later:
+
+          ```
+          npm install -g ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/spinneret.tgz
+          spinneret install --with-deps
+          ```
           EOF
           # Running the job again for the same tag replaces the files instead of failing.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then

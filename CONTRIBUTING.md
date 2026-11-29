@@ -18,12 +18,17 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Releasing
 
-1. Set the new version in `package.json`, `sidecar/package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run `cargo check` in `src-tauri` so `Cargo.lock` follows.
+1. Set the new version in `package.json`, `sidecar/package.json` (`npm version <new> --no-git-tag-version` in each folder also updates its lock file), `sidecar/src/manifest.ts`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run `cargo check` in `src-tauri` so `Cargo.lock` follows.
 2. Tag that commit with `v` and the version, for example `v0.2.0`, and push the tag.
 
-The [Release workflow](.github/workflows/release.yml) then builds the Windows installers and publishes them as a GitHub release. It stops if the tag does not match the version in `src-tauri/tauri.conf.json`. Each release also carries `Spinneret-setup.exe`, a copy of the installer whose name never changes, so `releases/latest/download/Spinneret-setup.exe` always fetches the newest one.
+The [Release workflow](.github/workflows/release.yml) then builds the Windows installers and the command-line package, and publishes them as a GitHub release. It stops if the tag does not match the version in `src-tauri/tauri.conf.json`.
 
-To check the build without publishing, run the workflow by hand from the Actions tab. The installers are kept as a build artifact.
+Each release also carries two files whose names never change, so one address always fetches the newest:
+
+- `releases/latest/download/Spinneret-setup.exe`, the installer.
+- `releases/latest/download/spinneret.tgz`, the command-line package, which `npm install -g` takes as it is.
+
+To check the build without publishing, run the workflow by hand from the Actions tab. The installers and the package are kept as a build artifact.
 
 ## Reporting bugs
 
