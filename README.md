@@ -200,13 +200,29 @@ The command-line tool also runs without the desktop app, on Windows and Linux bu
 
 ### Without the desktop app
 
-The tool is packaged for npm as `@ingnio/spinneret`. It needs Node 20 or later.
+The tool is packaged for npm as `@ingnio/spinneret` and attached to every [release](https://github.com/ingnio/spinneret/releases). It is not on the npm registry yet, so install it from the release. It needs Node 20 or later.
 
 ```bash
-npm install --save-dev @ingnio/spinneret
-npx spinneret install --with-deps     # the browser, and on Linux the system libraries it needs
-npx spinneret https://example.com -o shots
+npm install -g https://github.com/ingnio/spinneret/releases/latest/download/spinneret.tgz
+spinneret install --with-deps     # the browser, and on Linux the system libraries it needs
+spinneret https://example.com -o shots
 ```
+
+That address always fetches the newest release. To stay on one version, use that release's own file, such as `releases/download/v0.1.1/ingnio-spinneret-0.1.1.tgz`. To keep it in a project instead of installing it for the whole machine, pass the same address to `npm install --save-dev` and run it as `npx spinneret`.
+
+In Azure Pipelines, installing it is two steps:
+
+```yaml
+- task: NodeTool@0
+  inputs:
+    versionSpec: '20.x'
+- script: |
+    npm install -g https://github.com/ingnio/spinneret/releases/latest/download/spinneret.tgz
+    spinneret install --with-deps
+  displayName: Install Spinneret
+```
+
+On an agent you run yourself, do the same two commands once on the machine and leave them out of the pipeline.
 
 `spinneret install` downloads the browser as its own step, so a pipeline can cache it instead of fetching it in the middle of a capture. `--with-deps` is only needed on Linux; add `--full` to also fetch the full browser that `--headed` uses. Installed this way, the browser lives in Playwright's cache (`~/.cache/ms-playwright` on Linux, `%LOCALAPPDATA%\ms-playwright` on Windows).
 
