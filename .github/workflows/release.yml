@@ -1,0 +1,93 @@
+name: Release
+
+# Builds the Windows installers and publishes them as a GitHub release.
+#
+# Push a version tag (v0.1.0) to publish. Run it by hand from the Actions tab to
+# check that the build still works: that keeps the installers as a build artifact
+# and publishes nothing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows installers
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app's version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in src-tauri/tauri.conf.json"
+            exit 1
+          fi
+
+      # This copy of Node goes into the installer: the sidecar build ships the
+      # node.exe it is run with as the crawler's runtime.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            sidecar/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm ci
+        working-directory: sidecar
+      - name: Build the sidecar, the app and its installers
+        run: npm run build:all
+
+      - name: Collect the installers
+        run: |
+          mkdir release
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe release/
+          cp src-tauri/target/release/bundle/msi/*.msi release/
+          # A copy whose name never changes, so one address always fetches the newest installer:
+          # https://github.com/<owner>/<repo>/releases/latest/download/Spinneret-setup.exe
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe release/Spinneret-setup.exe
+          (cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spinneret-windows
+          path: release/
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          ## Installing
+
+          Download **Spinneret-setup.exe** and run it. It needs Windows 10 or 11.
+
+          The installer is not code-signed yet, so Windows may say the publisher is unknown. Choose **More info**, then **Run anyway**.
+
+          The first time it starts, the app downloads its own browser (about 125 MB). This happens once.
+          EOF
+          # Running the job again for the same tag replaces the files instead of failing.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* \
+              --title "Spinneret ${GITHUB_REF_NAME#v}" \
+              --notes-file notes.md \
+              --generate-notes
+          fi
