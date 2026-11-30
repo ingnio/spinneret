@@ -1,6 +1,7 @@
 name: Release
 
 # Builds the Windows installers and the command-line package, and publishes them as a GitHub release.
+# Once the package is set up on npm, the same tag also publishes it there.
 #
 # Push a version tag (v0.1.0) to publish. Run it by hand from the Actions tab to
 # check that the build still works: that keeps the installers as a build artifact
@@ -108,3 +109,41 @@ jobs:
               --notes-file notes.md \
               --generate-notes
           fi
+
+  # Publishes the command-line package to the npm registry, so that
+  # `npm install -g @ingnio/spinneret` works. There is no token: npm trusts this
+  # workflow file by name (the package's Settings > Trusted publishing on npmjs.com,
+  # with direct `npm publish` allowed). Until the package exists on npm this job
+  # says so and passes. CONTRIBUTING.md has the one-time setup.
+  npm:
+    name: npm package
+    needs: windows
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: spinneret-windows
+          path: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish to npm
+        run: |
+          name=@ingnio/spinneret
+          version="${GITHUB_REF_NAME#v}"
+          if ! npm view "$name" name > /dev/null 2>&1; then
+            echo "::notice::$name is not on npm yet, so nothing was published. See Releasing in CONTRIBUTING.md."
+            exit 0
+          fi
+          # Running the job again for the same tag is not an error.
+          if [ -n "$(npm view "$name@$version" version 2> /dev/null)" ]; then
+            echo "::notice::$name $version is already on npm."
+            exit 0
+          fi
+          npm --version
+          npm publish "./release/ingnio-spinneret-$version.tgz" --access public
