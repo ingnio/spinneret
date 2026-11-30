@@ -32,12 +32,7 @@ To check the build without publishing, run the workflow by hand from the Actions
 
 ### Publishing to npm
 
-The same tag publishes the command-line package to npm as `@ingnio/spinneret`, without a token: npm trusts the workflow by name. This needs setting up once, by someone signed in to the npm account that owns the `ingnio` name:
-
-1. Publish one version by hand, so the package exists: `npm publish https://github.com/ingnio/spinneret/releases/latest/download/spinneret.tgz --access public`
-2. On npmjs.com, open the package's **Settings**, then **Trusted publishing**, and add GitHub Actions with user `ingnio`, repository `spinneret` and workflow filename `release.yml`. Allow direct `npm publish`, which is not ticked by default. npm drops a trusted publisher that has not published within two days, so do this shortly before a release.
-
-Until step 1 is done, the workflow's npm job reports that the package is not on npm and passes.
+The same tag publishes the command-line package to npm as `@ingnio/spinneret`, without a token: npm trusts the workflow by name. It was set up once on npmjs.com, and would need doing again if the workflow file is renamed: open the package's **Settings**, then **Trusted publishing**, and add GitHub Actions with user `ingnio`, repository `spinneret` and workflow filename `release.yml`. Allow direct `npm publish`, which is not ticked by default. npm drops a trusted publisher that has not published within two days, so do this shortly before a release.
 
 ## Reporting bugs
 

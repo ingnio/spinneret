@@ -96,7 +96,7 @@ jobs:
           The command-line tool installs on its own, on Windows or Linux, with Node 20 or later:
 
           ```
-          npm install -g ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/spinneret.tgz
+          npm install -g @ingnio/spinneret
           spinneret install --with-deps
           ```
           EOF

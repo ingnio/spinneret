@@ -200,15 +200,15 @@ The command-line tool also runs without the desktop app, on Windows and Linux bu
 
 ### Without the desktop app
 
-The tool is packaged for npm as `@ingnio/spinneret` and attached to every [release](https://github.com/ingnio/spinneret/releases). It is not on the npm registry yet, so install it from the release. It needs Node 20 or later.
+The tool is on npm as [`@ingnio/spinneret`](https://www.npmjs.com/package/@ingnio/spinneret). It needs Node 20 or later.
 
 ```bash
-npm install -g https://github.com/ingnio/spinneret/releases/latest/download/spinneret.tgz
+npm install -g @ingnio/spinneret
 spinneret install --with-deps     # the browser, and on Linux the system libraries it needs
 spinneret https://example.com -o shots
 ```
 
-That address always fetches the newest release. To stay on one version, use that release's own file, such as `releases/download/v0.1.1/ingnio-spinneret-0.1.1.tgz`. To keep it in a project instead of installing it for the whole machine, pass the same address to `npm install --save-dev` and run it as `npx spinneret`.
+To stay on one version, name it, as in `@ingnio/spinneret@0.1.1`. To keep it in a project instead of installing it for the whole machine, use `npm install --save-dev @ingnio/spinneret` and run it as `npx spinneret`. Where the npm registry is out of reach, the same package is attached to every [release](https://github.com/ingnio/spinneret/releases) as `spinneret.tgz`, and `npm install -g` takes that file's address instead.
 
 In Azure Pipelines, installing it is two steps:
 
@@ -217,7 +217,7 @@ In Azure Pipelines, installing it is two steps:
   inputs:
     versionSpec: '20.x'
 - script: |
-    npm install -g https://github.com/ingnio/spinneret/releases/latest/download/spinneret.tgz
+    npm install -g @ingnio/spinneret
     spinneret install --with-deps
   displayName: Install Spinneret
 ```

@@ -4,15 +4,13 @@ Crawl a website, capture a full-page screenshot of every page at every screen wi
 
 This package is the command-line tool. It runs on Windows, Linux and macOS with Node 20 or later, and nothing it captures leaves the machine. There is also a [desktop app for Windows](https://github.com/ingnio/spinneret).
 
-The package is attached to every [release](https://github.com/ingnio/spinneret/releases) and installs from there:
-
 ```bash
-npm install --save-dev https://github.com/ingnio/spinneret/releases/latest/download/spinneret.tgz
+npm install --save-dev @ingnio/spinneret
 npx spinneret install          # download the browser (once; cache it in CI)
 npx spinneret https://example.com -o shots
 ```
 
-On Linux, `npx spinneret install --with-deps` also installs the system libraries the browser needs. To have a `spinneret` command on a build machine without a project, install the same address with `npm install -g`.
+On Linux, `npx spinneret install --with-deps` also installs the system libraries the browser needs. To have a `spinneret` command on a build machine without a project, use `npm install -g @ingnio/spinneret`.
 
 ## Compare two runs
 
