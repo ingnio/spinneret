@@ -35,6 +35,8 @@ Screenshots:
       --split-height <px>    Split tall pages into chunks of this height
       --screenshot-delay <s> Wait after load before capturing (default: 2)
       --no-scroll            Don't scroll each page before capturing it
+      --by-screen            Capture one screen at a time and join the shots, for
+                             pages that only draw what is on screen (slower)
       --video                Also record a video of each page scrolling down
       --video-speed <speed>  slow, normal or fast (default: normal)
       --hide <selector>      Hide elements matching a CSS selector (repeatable)
@@ -188,6 +190,7 @@ export function parseCliArgs(
         'split-height': { type: 'string' },
         'screenshot-delay': { type: 'string' },
         'no-scroll': { type: 'boolean' },
+        'by-screen': { type: 'boolean' },
         video: { type: 'boolean' },
         'video-speed': { type: 'string' },
         hide: { type: 'string', multiple: true },
@@ -306,6 +309,7 @@ export function parseCliArgs(
       requestDelayMs,
       maxRetries,
       scrollBeforeCapture: !values['no-scroll'],
+      captureByScreen: Boolean(values['by-screen']),
       scrollVideo: Boolean(values.video),
       scrollVideoSpeed: videoSpeed,
       hideCookieBanners: !values['keep-cookie-banners'],

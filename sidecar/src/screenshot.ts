@@ -10,6 +10,7 @@ import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownP
 import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
 import { cleanStructure, collectStructure, type PageStructure } from './structure.js';
+import { DEFAULT_STITCH_OPTIONS, captureScreens, stitchImages, type StitchImages } from './stitch.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -33,6 +34,8 @@ export interface ScreenshotDeps {
   existingFiles: Set<string>;
   getImageSize?: (buffer: Buffer) => Promise<{ width: number; height: number }>;
   cropImage?: (buffer: Buffer, region: { left: number; top: number; width: number; height: number }) => Promise<Buffer>;
+  /** Joins screen-by-screen shots into one image. Defaults to sharp. */
+  stitchImages?: StitchImages;
   readFile?: (path: string) => Promise<Buffer>;
   /**
    * Reads and writes the run's manifest.json. When absent no manifest is kept.
@@ -186,9 +189,28 @@ export async function takeScreenshots(
 
         // Animations are frozen at their end state so two runs of an unchanged
         // page produce the same image.
-        const fullBuffer = await page.screenshot({ fullPage: true, animations: 'disabled' });
         const crop = deps.cropImage ?? defaultCropImage;
         const getSize = deps.getImageSize ?? defaultGetImageSize;
+
+        // Screen by screen first, for pages that only draw what is on screen.
+        // Like scrolling, a failure here must not cost the screenshot.
+        let stitched: Buffer | null = null;
+        if (cmd.captureByScreen) {
+          try {
+            const screens = await captureScreens(page);
+            if (screens) stitched = await (deps.stitchImages ?? stitchImages)(screens.tiles, screens);
+          } catch {
+            // Keep the full-page shot below
+          }
+        }
+
+        let fullBuffer = await page.screenshot({ fullPage: true, animations: 'disabled' });
+        if (stitched) {
+          // A joined image much shorter than the full-page shot means the page
+          // scrolls somewhere the screens could not follow
+          const [joined, whole] = await Promise.all([getSize(stitched), getSize(fullBuffer)]);
+          if (joined.height >= whole.height * DEFAULT_STITCH_OPTIONS.minHeightShare) fullBuffer = stitched;
+        }
 
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {
           id: cmd.id,
@@ -346,6 +368,7 @@ export async function takeScreenshots(
       chunkHeight,
       screenshotDelay: cmd.screenshotDelay ?? 0,
       scrollBeforeCapture: Boolean(cmd.scrollBeforeCapture),
+      byScreen: Boolean(cmd.captureByScreen),
       hideCookieBanners: Boolean(cmd.hideCookieBanners),
       hideSelectors: (cmd.hideSelectors ?? []).map((s) => s.trim()).filter(Boolean),
       scrollVideo: Boolean(cmd.scrollVideo),

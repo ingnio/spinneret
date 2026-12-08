@@ -363,6 +363,83 @@ describe('takeScreenshots', () => {
     });
   });
 
+  describe('capturing screen by screen', () => {
+    const baseCmd: ScreenshotCommand = {
+      id: 'req-t',
+      type: 'screenshot',
+      urls: ['https://example.com/long'],
+      outputDir: '/tmp/output',
+      cookies: [],
+      captureByScreen: true,
+    };
+    // A page 2000px tall in an 800px viewport; image sizes are read from the fake buffers' text
+    const run = async (cmd: ScreenshotCommand, opts: { pageHeight?: number; fullHeight?: number; failAt?: number } = {}) => {
+      const pageHeight = opts.pageHeight ?? 2000;
+      const shots: boolean[] = [];
+      const steps: { top: number; hidePinned: boolean }[] = [];
+      const deps = makeDeps();
+      deps.newPage = vi.fn().mockImplementation(async () => ({
+        setViewportSize: vi.fn().mockResolvedValue(undefined),
+        goto: vi.fn().mockResolvedValue({ status: () => 200 }),
+        evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: { top: number; hidePinned: boolean }) => {
+          if (fn.name !== 'showScreen') return {};
+          if (opts.failAt === steps.length) throw new Error('Execution context was destroyed');
+          steps.push({ top: arg.top, hidePinned: arg.hidePinned });
+          return { scrollTop: Math.min(arg.top, pageHeight - 800), pageHeight, viewportHeight: 800 };
+        }),
+        screenshot: vi.fn().mockImplementation(async ({ fullPage }: { fullPage: boolean }) => {
+          shots.push(fullPage);
+          return Buffer.from(fullPage ? `full:${opts.fullHeight ?? pageHeight}` : 'screen');
+        }),
+        close: vi.fn().mockResolvedValue(undefined),
+      }));
+      deps.getImageSize = vi.fn().mockImplementation(async (buffer: Buffer) => ({
+        width: 1280,
+        height: Number(buffer.toString().split(':')[1]),
+      }));
+      deps.stitchImages = vi.fn().mockImplementation(async (_tiles, size: { height: number }) => Buffer.from(`joined:${size.height}`));
+      const emitted: any[] = [];
+      await takeScreenshots(cmd, (json) => emitted.push(JSON.parse(json)), deps);
+      const saved = (deps.writeFile as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[1])).filter((text) => /^(full|joined):/.test(text));
+      return { shots, steps, saved, deps, emitted };
+    };
+
+    it('shoots each screen, hiding pinned bars after the first, and saves the joined image', async () => {
+      const { steps, saved, deps } = await run(baseCmd);
+
+      // Three screens, then a last call that puts the page back as it was
+      expect(steps).toEqual([
+        { top: 0, hidePinned: false },
+        { top: 800, hidePinned: true },
+        { top: 1600, hidePinned: true },
+        { top: 0, hidePinned: false },
+      ]);
+      const tiles = (deps.stitchImages as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      // The last screen can only scroll to 1200, so its top 400 rows repeat the one before
+      expect(tiles.map((t: any) => [t.top, t.cropTop, t.height])).toEqual([[0, 0, 800], [800, 0, 800], [1600, 400, 400]]);
+      expect(saved).toEqual(['joined:2000']);
+    });
+
+    it('takes one full-page shot unless asked', async () => {
+      const { shots, steps, saved } = await run({ ...baseCmd, captureByScreen: false });
+      expect(shots).toEqual([true]);
+      expect(steps).toEqual([]);
+      expect(saved).toEqual(['full:2000']);
+    });
+
+    it('keeps the full-page shot when the screens cover much less of the page', async () => {
+      // The document is one screen tall but the full-page shot is not: it scrolls inside something
+      const { saved } = await run(baseCmd, { pageHeight: 800, fullHeight: 6000 });
+      expect(saved).toEqual(['full:6000']);
+    });
+
+    it('keeps the full-page shot when a screen fails', async () => {
+      const { saved, emitted } = await run(baseCmd, { failAt: 1 });
+      expect(saved).toEqual(['full:2000']);
+      expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
+    });
+  });
+
   describe('manifest', () => {
     const run = async (cmd: Partial<ScreenshotCommand>, existing: string | null = null, imageSize?: { width: number; height: number }) => {
       const written: Record<string, string> = {};

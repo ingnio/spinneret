@@ -220,6 +220,7 @@ describe('page facts in a capture', () => {
       chunkHeight: null,
       screenshotDelay: 0,
       scrollBeforeCapture: true,
+      byScreen: false,
       hideCookieBanners: true,
       hideSelectors: ['#chat'],
       scrollVideo: false,

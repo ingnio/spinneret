@@ -35,6 +35,7 @@ const CAPTURE_KEYS: Record<string, 'boolean' | 'value' | 'list' | 'widths'> = {
   'split-height': 'value',
   'screenshot-delay': 'value',
   'no-scroll': 'boolean',
+  'by-screen': 'boolean',
   video: 'boolean',
   'video-speed': 'value',
   hide: 'list',

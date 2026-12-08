@@ -15,6 +15,8 @@ export interface CaptureSettings {
   chunkHeight: number | null;
   screenshotDelay: number;
   scrollBeforeCapture: boolean;
+  /** Absent in manifests written before screen-by-screen capture existed. */
+  byScreen?: boolean;
   hideCookieBanners: boolean;
   hideSelectors: string[];
   scrollVideo: boolean;

@@ -30,7 +30,11 @@ export const DEFAULT_SCROLL_OPTIONS: ScrollOptions = {
  */
 export async function scrollThroughPage(opts: ScrollOptions): Promise<{ height: number; steps: number }> {
   const started = Date.now();
-  const scroller = document.scrollingElement ?? document.documentElement;
+  // Some pages scroll <body> and leave the document itself one screen tall
+  const root = document.scrollingElement ?? document.documentElement;
+  const body = document.body;
+  const scroller =
+    root.scrollHeight <= window.innerHeight + 1 && body && body.scrollHeight > window.innerHeight + 1 ? body : root;
   const step = Math.max(200, Math.floor(window.innerHeight * 0.8));
   let position = 0;
   let steps = 0;
@@ -40,12 +44,12 @@ export async function scrollThroughPage(opts: ScrollOptions): Promise<{ height: 
     const bottom = Math.min(scroller.scrollHeight, opts.maxHeightPx) - window.innerHeight;
     if (position >= bottom) break;
     position = Math.min(position + step, bottom);
-    window.scrollTo({ top: position, behavior: 'instant' });
+    scroller.scrollTo({ top: position, behavior: 'instant' });
     steps++;
     await new Promise((resolve) => setTimeout(resolve, opts.stepPauseMs));
   }
 
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  scroller.scrollTo({ top: 0, behavior: 'instant' });
 
   const loading = Array.from(document.images).filter((img) => !img.complete);
   if (loading.length > 0) {
