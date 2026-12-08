@@ -125,10 +125,24 @@ export function collectStructure(): PageStructure {
     const isBody = el === document.body;
     const rect = el.getBoundingClientRect();
 
+    // An element with `display: contents` draws no box of its own, so its
+    // children are treated as children of the element above it. Frameworks
+    // often wrap a whole page in one, which would otherwise hide everything.
+    const childNodes: ChildNode[] = [];
+    const pending: ChildNode[] = Array.from(el.childNodes).reverse();
+    while (pending.length > 0) {
+      const node = pending.pop()!;
+      if (node.nodeType === 1 && !SKIPPED.has((node as Element).tagName) && getComputedStyle(node as Element).display === 'contents') {
+        pending.push(...Array.from(node.childNodes).reverse());
+      } else {
+        childNodes.push(node);
+      }
+    }
+
     const kids: Element[] = [];
     let ownText = false;
     let contentHeight = 0;
-    for (const node of Array.from(el.childNodes)) {
+    for (const node of childNodes) {
       if (node.nodeType === 3) {
         if ((node.textContent ?? '').trim().length > 0) ownText = true;
         continue;
@@ -175,6 +189,16 @@ export function collectStructure(): PageStructure {
     if (rect.height < 8) continue;
     const style = getComputedStyle(el);
     const text = ((el as HTMLElement).innerText ?? '').replace(/\s+/g, ' ').trim();
+    // A block with nothing to see in it (no text, picture, control or
+    // background image) is spacing between sections, not a section.
+    const empty =
+      text === '' &&
+      style.backgroundImage === 'none' &&
+      el.querySelector('img, picture, svg, video, iframe, canvas, input, textarea, select, button, [role="img"]') === null &&
+      !Array.from(el.querySelectorAll('*'))
+        .slice(0, 400)
+        .some((inner) => getComputedStyle(inner).backgroundImage !== 'none');
+    if (empty) continue;
     const headingEl = /^H[1-6]$/.test(el.tagName) ? el : el.querySelector('h1, h2, h3, h4, h5, h6');
     // innerText keeps the space a line break stands for; textContent would not
     const headingText = headingEl
