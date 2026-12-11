@@ -10,6 +10,7 @@ import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownP
 import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
 import { cleanStructure, collectStructure, type PageStructure } from './structure.js';
+import { buildTokens, collectTokenSignals, type DesignTokens } from './tokens.js';
 import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechFinding } from './tech.js';
 import { DEFAULT_STITCH_OPTIONS, captureScreens, stitchImages, type StitchImages } from './stitch.js';
 
@@ -190,6 +191,16 @@ export async function takeScreenshots(
           }
         }
 
+        // Its design tokens: the colours, type, spacing, corners and shadows in use
+        let tokens: DesignTokens | null = null;
+        if (page.evaluate) {
+          try {
+            tokens = buildTokens(await page.evaluate(collectTokenSignals, undefined));
+          } catch {
+            // As above
+          }
+        }
+
         // What it is built with: framework, styling, hosting and the like
         let tech: TechFinding[] = [];
         if (page.evaluate) {
@@ -292,6 +303,7 @@ export async function takeScreenshots(
           if (structure.sections) recorded.sections = structure.sections;
           if (structure.style) recorded.style = structure.style;
           if (tech.length > 0) recorded.tech = tech;
+          if (tokens) recorded.tokens = tokens;
         }
       } catch (err) {
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {

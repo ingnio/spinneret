@@ -4,6 +4,7 @@
 import type { PageFacts } from './facts.js';
 import type { PageSection, StyleSignals } from './structure.js';
 import type { TechFinding } from './tech.js';
+import type { DesignTokens } from './tokens.js';
 
 export const MANIFEST_FILENAME = 'manifest.json';
 
@@ -45,6 +46,8 @@ export interface ManifestEntry {
   style?: StyleSignals;
   /** What the page is built with, as far as it shows: framework, styling, hosting and so on. */
   tech?: TechFinding[];
+  /** The colours, type styles, spacing, corner radii and shadows the page is built from. */
+  tokens?: DesignTokens;
 }
 
 export interface ManifestFailure {

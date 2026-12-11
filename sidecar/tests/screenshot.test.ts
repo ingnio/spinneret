@@ -242,7 +242,7 @@ describe('takeScreenshots', () => {
         setViewportSize: vi.fn().mockResolvedValue(undefined),
         goto: vi.fn().mockResolvedValue({ status: () => 200 }),
         evaluate: vi.fn().mockImplementation(async (fn: unknown, arg: unknown) => {
-          if (['collectDomFacts', 'collectStructure', 'collectTechSignals'].includes((fn as { name?: string }).name ?? '')) return {};
+          if (['collectDomFacts', 'collectStructure', 'collectTechSignals', 'collectTokenSignals'].includes((fn as { name?: string }).name ?? '')) return {};
           calls.push('evaluate');
           return evaluate(fn, arg);
         }),
@@ -321,7 +321,7 @@ describe('takeScreenshots', () => {
         setViewportSize: vi.fn().mockResolvedValue(undefined),
         goto: vi.fn().mockResolvedValue({ status: () => 200 }),
         evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: unknown) => {
-          if (fn.name === 'collectDomFacts' || fn.name === 'collectStructure' || fn.name === 'collectTechSignals') return {};
+          if (fn.name === 'collectDomFacts' || fn.name === 'collectStructure' || fn.name === 'collectTechSignals' || fn.name === 'collectTokenSignals') return {};
           calls.push(fn.name);
           return evaluate(fn, arg);
         }),
@@ -587,7 +587,7 @@ describe('takeScreenshots', () => {
           return { status: () => 200 };
         }),
         evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: unknown) => {
-          if (fn.name === 'collectDomFacts' || fn.name === 'collectStructure' || fn.name === 'collectTechSignals') return {};
+          if (fn.name === 'collectDomFacts' || fn.name === 'collectStructure' || fn.name === 'collectTechSignals' || fn.name === 'collectTokenSignals') return {};
           calls.push(fn.name);
           if (fn.name === 'glideDownPage') {
             glides.push(arg);

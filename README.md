@@ -371,6 +371,7 @@ For each page and viewport it records:
 | `sections` | The full-width blocks the page is made of, top to bottom (see below) |
 | `style` | Signs of how the page is styled (see below) |
 | `tech` | What the page is built with, as far as it shows (see below) |
+| `tokens` | The colours, type styles, spacing, corner radii and shadows the page is built from (see below) |
 
 Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
 
@@ -398,6 +399,19 @@ Neither is a judgement. A section is not labelled "pricing" and a page is not la
 - `evidence`: what gave it away, in a few words.
 
 It is read from the page's markup, scripts and stylesheets and from its response headers, all in the browser. What runs only on the server, such as a database, leaves nothing to see. A tool that hides its traces is missed, and a page can carry the traces of a tool it no longer uses.
+
+### Design tokens
+
+`tokens` holds the values a page's design is built from. They come from two places: what the site declares, and what is counted on the page.
+
+- `colors`: four lists, each of `{ color, share }` with the colour as hex. `text` is by amount of text, `background` by area painted, `action` is the backgrounds of buttons and button-like links, and `border` is border colours. A partly see-through colour has eight hex digits.
+- `type`: the text styles in use, largest first. Each has `size`, `weight`, `lineHeight` and `letterSpacing` in CSS pixels, the `family`, the element it is most used on in `use` (such as `h1` or `p`), and its `share` of the page's text.
+- `spacing`: `values` lists the gaps, padding and margins used three times or more, smallest first, with a `count` each. `base` is 4 or 8 when most of them are multiples of it.
+- `radii`: corner radii used more than once, with a `count` each. 9999 stands for a fully round corner, whatever number was written to get it.
+- `shadows`: the most used box shadows, as written.
+- `variables`: the custom properties in force on the page's root element, by the site's own names, such as `--color-primary`. Each has its `value` and, when that is a colour, the same as hex in `color`. Variables a framework uses only for its own workings are left out.
+
+Counted values say how a page was built, not what its makers call things: a colour is recorded as used for text, not as "the brand colour". Only the page as captured is counted, so a second colour scheme or a style used on another page is not there unless the variables declare it.
 
 ## Running the Tests
 
