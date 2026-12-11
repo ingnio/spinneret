@@ -1,6 +1,6 @@
 [package]
 name = "spinneret"
-version = "0.1.2"
+version = "0.2.0"
 description = "Desktop app for crawling websites and capturing full-page screenshots"
 authors = ["ingnio"]
 license = "MIT"
