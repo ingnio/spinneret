@@ -3,6 +3,7 @@
 
 import type { PageFacts } from './facts.js';
 import type { PageSection, StyleSignals } from './structure.js';
+import type { TechFinding } from './tech.js';
 
 export const MANIFEST_FILENAME = 'manifest.json';
 
@@ -42,6 +43,8 @@ export interface ManifestEntry {
   sections?: PageSection[];
   /** Signs of how the page is styled, such as colours, fonts and motion. */
   style?: StyleSignals;
+  /** What the page is built with, as far as it shows: framework, styling, hosting and so on. */
+  tech?: TechFinding[];
 }
 
 export interface ManifestFailure {

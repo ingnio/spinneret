@@ -108,6 +108,24 @@ function detailRows(entries: ManifestEntry[]): string {
   }
   if (facts.pageWidth && facts.pageHeight) add('Page size', `${facts.pageWidth} × ${facts.pageHeight} px`);
   if (facts.hasViewportMeta === false) add('Mobile viewport', 'Not declared');
+  // Named with their version; one that is inferred rather than announced is marked as likely
+  const tech = entries.map((e) => e.tech).find((t) => t && t.length > 0);
+  if (tech) {
+    add(
+      'Built with',
+      tech
+        .filter((t) => t.category !== 'analytics' && t.category !== 'service')
+        .map((t) => `${t.name}${t.version ? ` ${t.version}` : ''}${t.confidence === 'high' ? '' : ' (likely)'}`)
+        .join(', '),
+    );
+    add(
+      'Services',
+      tech
+        .filter((t) => t.category === 'analytics' || t.category === 'service')
+        .map((t) => t.name)
+        .join(', '),
+    );
+  }
 
   const lists: string[] = [];
   if (facts.consoleErrors?.count) {

@@ -370,6 +370,7 @@ For each page and viewport it records:
 | `page.consoleErrors`, `page.failedRequests` | JavaScript errors, and sub-resources that failed or returned an error status. Each lists up to ten, with the true total in `count` |
 | `sections` | The full-width blocks the page is made of, top to bottom (see below) |
 | `style` | Signs of how the page is styled (see below) |
+| `tech` | What the page is built with, as far as it shows (see below) |
 
 Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
 
@@ -386,6 +387,17 @@ A screenshot cannot say where a page's hero ends and its pricing table begins, s
 `style` holds what a still image shows poorly or not at all: the page's background and text colour, whether it is dark, its main background colours and fonts, its largest text size, and counts of animated elements, scroll-driven animations, sticky elements, background blur, gradients, 3D transforms, canvases, videos and large images. `libraries` names any animation, scrolling or 3D library recognised on the page, such as `gsap`, `lenis` or `three`.
 
 Neither is a judgement. A section is not labelled "pricing" and a page is not labelled "minimal": the manifest records what was measured, and naming it is left to whatever reads the file. Sections are found from the page's layout, so a page built in an unusual way can have one split in two or two merged into one.
+
+### What a page is built with
+
+`tech` lists the tools recognised on the page: its framework or site builder, styling and component libraries, animation libraries, font services, hosting, and the analytics and other services it loads. Each has:
+
+- `name` and `category`: for example `Next.js` in `framework`, `Tailwind CSS` in `css`, `Vercel` in `hosting`. The categories are `framework`, `builder`, `cms`, `commerce`, `css`, `ui`, `animation`, `fonts`, `hosting`, `server`, `analytics` and `service`.
+- `version`: only when the page states it, such as in a generator tag or a stylesheet's opening comment.
+- `confidence`: `high` when the tool announces itself, for example by a script path only it uses. `medium` or `low` when it is inferred from habits. shadcn/ui is never `high`: it is code copied into a project and leaves no signature, so it is recognised by its usual theme variables together with the components it is built on.
+- `evidence`: what gave it away, in a few words.
+
+It is read from the page's markup, scripts and stylesheets and from its response headers, all in the browser. What runs only on the server, such as a database, leaves nothing to see. A tool that hides its traces is missed, and a page can carry the traces of a tool it no longer uses.
 
 ## Running the Tests
 
