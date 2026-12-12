@@ -372,6 +372,8 @@ For each page and viewport it records:
 | `style` | Signs of how the page is styled (see below) |
 | `tech` | What the page is built with, as far as it shows (see below) |
 | `tokens` | The colours, type styles, spacing, corner radii and shadows the page is built from (see below) |
+| `fonts` | Each font the page sets text in: where its files come from, what they say about themselves, and how much text it sets (see below) |
+| `thirdParties` | The other parties the page called: analytics, chat, consent, payments and so on (see below) |
 | `components` | Buttons, forms, tables, cards, pricing cards and testimonials found on the page (see below) |
 
 Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
@@ -402,6 +404,20 @@ Neither is a judgement. A section is not labelled "pricing" and a page is not la
 It is read from the page's markup, scripts and stylesheets and from its response headers, all in the browser. What runs only on the server, such as a database, leaves nothing to see. A tool that hides its traces is missed, and a page can carry the traces of a tool it no longer uses.
 
 ### Design tokens
+
+`fonts` lists the page's fonts, most used first. A stylesheet's name for a font is often not the font's own: a build tool turns "Inter" into `__Inter_d65c78`, and a site may call a licensed face "Brand Sans". So each entry puts together what the page declares, what the browser fetched, and what the font files state. Each has:
+
+- `family`: the name the page's styles use, tidied of what build tools add. `name`: the font's own name from its file, when that differs.
+- `maker` and `vendor`: who made it, as the file states, and the maker's four-letter mark.
+- `source`: `Google Fonts`, `Adobe Fonts` and the like; `self-hosted`; `another host` (given in `host`); `embedded` in the stylesheet; `system` for a font of the visitor's own; `not loaded` for one the page declares but did not fetch.
+- `weights` and `italic`: what text is actually set in.
+- `variable`, and `axes` with each axis's tag and range when the file could be read.
+- `formats`, `files`, `bytes`: what was fetched for it. `display`: the `font-display` its rules ask for.
+- `share`: the share of the page's text set in it, 0 to 1. `roles`: `heading`, `body` or both.
+
+Up to 16 font files a page are opened to read their names; WOFF2, WOFF, TrueType and OpenType files can be read.
+
+`thirdParties` lists every party the page fetched something from that is not the site itself, known services first and then by number of requests. A site's own second name for its files (`stripecdn.com` for `stripe.com`) counts as the site. Each has `domain`, up to five `hosts`, `requests`, `bytes` (as the responses stated their size) and the `types` of thing fetched. A known service also has its `name` and a `kind`: `analytics`, `tags`, `ads`, `chat`, `consent`, `payments`, `booking`, `video`, `maps`, `fonts`, `cdn`, `errors`, `testing`, `marketing`, `forms`, `auth`, `social`, `search`, `media`, `security` or `hosting`. Where `tech` says what a page is built with from signs in the page, this says who it talks to from the requests it made, so it also catches services loaded by a tag manager.
 
 `tokens` holds the values a page's design is built from. They come from two places: what the site declares, and what is counted on the page.
 

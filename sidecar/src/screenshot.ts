@@ -13,6 +13,8 @@ import { cleanStructure, collectStructure, type PageStructure } from './structur
 import { cleanComponents, collectComponents, type PageComponent } from './components.js';
 import { buildTokens, collectTokenSignals, type DesignTokens } from './tokens.js';
 import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechFinding } from './tech.js';
+import { buildFonts, cleanFontSignals, collectFontSignals, watchFonts, type PageFont } from './fonts.js';
+import { watchServices, type ThirdParty } from './services.js';
 import { DEFAULT_STITCH_OPTIONS, captureScreens, measureEmpty, stitchImages, type MeasureEmpty, type StitchImages } from './stitch.js';
 
 export interface ScreenshotDeps {
@@ -140,6 +142,9 @@ export async function takeScreenshots(
         const readEvents = watchPage(page, url);
         // And for what the page is built with: its headers and stylesheets
         const readTech = watchTech(page);
+        // Its font files, and every other party it calls
+        const readFonts = watchFonts(page);
+        const readServices = watchServices(page);
         const requestedAt = Date.now();
         const gotoResult = await gotoWithRetry(
           page as unknown as GotoLikePage,
@@ -237,6 +242,25 @@ export async function takeScreenshots(
           } catch {
             // As above
           }
+        }
+
+        // Its fonts in full: where each comes from, what its files say, how much text it sets
+        let fonts: PageFont[] = [];
+        if (page.evaluate) {
+          try {
+            const signals = cleanFontSignals(await page.evaluate(collectFontSignals, undefined));
+            fonts = buildFonts(signals, await readFonts(), page.url?.() || url);
+          } catch {
+            // As above
+          }
+        }
+
+        // The other parties it calls: analytics, chat, payments and the like
+        let thirdParties: ThirdParty[] = [];
+        try {
+          thirdParties = readServices(page.url?.() || url);
+        } catch {
+          // As above
         }
 
         // What it is built with: framework, styling, hosting and the like
@@ -361,6 +385,8 @@ export async function takeScreenshots(
           if (structure.style) recorded.style = structure.style;
           if (tech.length > 0) recorded.tech = tech;
           if (tokens) recorded.tokens = tokens;
+          if (fonts.length > 0) recorded.fonts = fonts;
+          if (thirdParties.length > 0) recorded.thirdParties = thirdParties;
           if (components.length > 0) recorded.components = components;
         }
       } catch (err) {

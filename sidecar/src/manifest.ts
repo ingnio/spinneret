@@ -5,6 +5,8 @@ import type { PageComponent } from './components.js';
 import type { PageFacts } from './facts.js';
 import type { PageSection, StyleSignals } from './structure.js';
 import type { TechFinding } from './tech.js';
+import type { PageFont } from './fonts.js';
+import type { ThirdParty } from './services.js';
 import type { DesignTokens } from './tokens.js';
 
 export const MANIFEST_FILENAME = 'manifest.json';
@@ -49,6 +51,10 @@ export interface ManifestEntry {
   tech?: TechFinding[];
   /** The colours, type styles, spacing, corner radii and shadows the page is built from. */
   tokens?: DesignTokens;
+  /** Its fonts in full, by how much text each sets. Absent in older manifests. */
+  fonts?: PageFont[];
+  /** Other parties the page called, known services first. Absent in older manifests. */
+  thirdParties?: ThirdParty[];
   /** Buttons, forms, tables, cards, pricing cards and testimonials found on the page, top to bottom. */
   components?: PageComponent[];
 }
