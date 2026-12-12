@@ -15,6 +15,7 @@ import { buildTokens, collectTokenSignals, type DesignTokens } from './tokens.js
 import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechFinding } from './tech.js';
 import { buildFonts, cleanFontSignals, collectFontSignals, watchFonts, type PageFont } from './fonts.js';
 import { watchServices, type ThirdParty } from './services.js';
+import { passGates, type GateResult } from './gates.js';
 import { DEFAULT_STITCH_OPTIONS, captureScreens, measureEmpty, stitchImages, type MeasureEmpty, type StitchImages } from './stitch.js';
 
 export interface ScreenshotDeps {
@@ -160,6 +161,17 @@ export async function takeScreenshots(
         const delayMs = ((cmd.screenshotDelay ?? 0) * 1000) || 0;
         if (delayMs > 0) {
           await new Promise((r) => setTimeout(r, delayMs));
+        }
+
+        // A loading screen is waited out and an opening screen's way in is
+        // pressed, so the page behind is what gets captured.
+        let gates: GateResult | null = null;
+        if (cmd.passGates) {
+          try {
+            gates = await passGates(page);
+          } catch {
+            // Capture it as it is
+          }
         }
 
         // A popup that opened over the page can stop it from scrolling, so
@@ -376,6 +388,9 @@ export async function takeScreenshots(
             loadMs,
             ...domFacts,
             ...readEvents(),
+            ...(gates && gates.waitedMs > 0 ? { loadingScreenMs: gates.waitedMs } : {}),
+            ...(gates?.timedOut ? { loadingScreenStayed: true } : {}),
+            ...(gates && gates.entered.length > 0 ? { entered: gates.entered } : {}),
           };
           recorded.capturedAt = new Date().toISOString();
           const size = pngSize(fullBuffer);
@@ -481,6 +496,7 @@ export async function takeScreenshots(
       scrollBeforeCapture: Boolean(cmd.scrollBeforeCapture),
       byScreen: Boolean(cmd.captureByScreen),
       hideCookieBanners: Boolean(cmd.hideCookieBanners),
+      passGates: Boolean(cmd.passGates),
       hideSelectors: (cmd.hideSelectors ?? []).map((s) => s.trim()).filter(Boolean),
       scrollVideo: Boolean(cmd.scrollVideo),
       scrollVideoSpeed: cmd.scrollVideoSpeed ?? 'normal',

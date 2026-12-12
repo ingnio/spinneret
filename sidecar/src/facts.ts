@@ -36,6 +36,12 @@ export interface DomFacts {
 
 /** How the page loaded, observed from outside it. */
 export interface LoadFacts {
+  /** How long a loading screen was waited for before capturing, when one was up. */
+  loadingScreenMs?: number;
+  /** The loading screen was still up when the wait ran out: the capture may show it. */
+  loadingScreenStayed?: boolean;
+  /** Words of each way in that was pressed on an opening screen ("Enter"). */
+  entered?: string[];
   /** Address after redirects, when it differs from the one requested. */
   finalUrl?: string;
   status?: number;

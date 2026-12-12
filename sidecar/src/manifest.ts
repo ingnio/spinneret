@@ -23,6 +23,8 @@ export interface CaptureSettings {
   /** Absent in manifests written before screen-by-screen capture existed. */
   byScreen?: boolean;
   hideCookieBanners: boolean;
+  /** Absent in manifests written before loading and opening screens were handled. */
+  passGates?: boolean;
   hideSelectors: string[];
   scrollVideo: boolean;
   scrollVideoSpeed: string;

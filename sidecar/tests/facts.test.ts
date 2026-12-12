@@ -222,6 +222,7 @@ describe('page facts in a capture', () => {
       scrollBeforeCapture: true,
       byScreen: false,
       hideCookieBanners: true,
+      passGates: false,
       hideSelectors: ['#chat'],
       scrollVideo: false,
       scrollVideoSpeed: 'normal',

@@ -80,6 +80,8 @@ export interface ScreenshotCommand {
    * out mostly bare, and keep the joined image when it shows more.
    */
   autoByScreen?: boolean;
+  /** Wait out a loading screen and press the way in of an opening screen ("Enter"). */
+  passGates?: boolean;
   /** Hide the consent banners of common cookie tools before capturing. */
   hideCookieBanners?: boolean;
   /** Extra CSS selectors to hide before capturing. */

@@ -39,6 +39,8 @@ Screenshots:
                              pages that only draw what is on screen (slower)
       --no-auto-screen       Don't switch to that by itself when a page comes out
                              mostly bare
+      --no-gates             Don't wait out loading screens or press "Enter" on
+                             opening screens
       --video                Also record a video of each page scrolling down
       --video-speed <speed>  slow, normal or fast (default: normal)
       --hide <selector>      Hide elements matching a CSS selector (repeatable)
@@ -194,6 +196,7 @@ export function parseCliArgs(
         'no-scroll': { type: 'boolean' },
         'by-screen': { type: 'boolean' },
         'no-auto-screen': { type: 'boolean' },
+        'no-gates': { type: 'boolean' },
         video: { type: 'boolean' },
         'video-speed': { type: 'string' },
         hide: { type: 'string', multiple: true },
@@ -314,6 +317,7 @@ export function parseCliArgs(
       scrollBeforeCapture: !values['no-scroll'],
       captureByScreen: Boolean(values['by-screen']),
       autoByScreen: !values['no-auto-screen'],
+      passGates: !values['no-gates'],
       scrollVideo: Boolean(values.video),
       scrollVideoSpeed: videoSpeed,
       hideCookieBanners: !values['keep-cookie-banners'],

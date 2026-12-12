@@ -17,6 +17,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
 - **Scroll Before Capture** — Scrolls each page first so lazy-loaded images and scroll-triggered content are in the screenshot
+- **Loading and Opening Screens** — From the command line, waits out a loading screen and presses "Enter" on an opening screen, so the page behind is what gets captured (`--no-gates` turns this off)
 - **Hide Elements** — Removes cookie banners and popups that open by themselves from screenshots, plus anything matching your own CSS selectors
 - **Subdomains** — Optionally follow links onto subdomains of the start site
 - **URL Filters** — Include or exclude parts of a site by path pattern
@@ -367,6 +368,8 @@ For each page and viewport it records:
 | `page.wordCount`, `page.textHash` | Word count, and a fingerprint of the visible text used to spot edits between runs |
 | `page.links`, `page.images`, `page.forms` | Internal and external link counts, image counts including missing alt text and broken images, and forms |
 | `page.pageWidth`, `page.pageHeight` | Full scrollable size of the page |
+| `page.loadingScreenMs`, `page.loadingScreenStayed` | How long a loading screen was waited for, and whether it was still up when the wait ran out (20 seconds) |
+| `page.entered` | Words of each way in that was pressed on an opening screen, such as `Enter studio` |
 | `page.consoleErrors`, `page.failedRequests` | JavaScript errors, and sub-resources that failed or returned an error status. Each lists up to ten, with the true total in `count` |
 | `sections` | The full-width blocks the page is made of, top to bottom (see below) |
 | `style` | Signs of how the page is styled (see below) |
