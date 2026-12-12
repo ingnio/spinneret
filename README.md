@@ -372,6 +372,7 @@ For each page and viewport it records:
 | `style` | Signs of how the page is styled (see below) |
 | `tech` | What the page is built with, as far as it shows (see below) |
 | `tokens` | The colours, type styles, spacing, corner radii and shadows the page is built from (see below) |
+| `components` | Buttons, forms, tables, cards, pricing cards and testimonials found on the page (see below) |
 
 Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
 
@@ -410,6 +411,18 @@ It is read from the page's markup, scripts and stylesheets and from its response
 - `radii`: corner radii used more than once, with a `count` each. 9999 stands for a fully round corner, whatever number was written to get it.
 - `shadows`: the most used box shadows, as written.
 - `variables`: the custom properties in force on the page's root element, by the site's own names, such as `--color-primary`. Each has its `value` and, when that is a colour, the same as hex in `color`. Variables a framework uses only for its own workings are left out.
+
+### Components
+
+`components` lists the parts a page's sections are built from, top to bottom, up to 40 a page. Each has:
+
+- `kind`: one of `button`, `form`, `table`, `card`, `pricing-card` or `testimonial`.
+- `x`, `y`, `width`, `height`: where it is on the page in CSS pixels, as for sections, so it can be cut from the screenshot.
+- `tag`, `text`: the element it is and the start of what it says.
+- `alike`: how many like it sit side by side, itself included. A button, form or table has 1.
+- `style`: how it is drawn: `radius` (9999 for fully round), `padding` as top, right, bottom and left, `background`, `color` and `border` as hex where it has them, `borderWidth`, `shadow`, `fontSize`, `fontWeight` and `fontFamily`.
+
+A table or a form is found by its markup. The other kinds are rules of thumb. Buttons are links and buttons drawn with a fill or a border, one of each look. Several look-alike boxes side by side are pricing cards when most show a price and a button, testimonials when most hold a quote or a small face beside a few lines, and cards otherwise. Anything pinned over the page, such as a cookie banner, is left out, and so is whatever it covers. Expect some to be filed wrongly: `alike` and `text` are there so they can be judged again.
 
 Counted values say how a page was built, not what its makers call things: a colour is recorded as used for text, not as "the brand colour". Only the page as captured is counted, so a second colour scheme or a style used on another page is not there unless the variables declare it.
 

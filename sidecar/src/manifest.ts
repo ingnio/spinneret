@@ -1,6 +1,7 @@
 // Each capture run records which file came from which page in manifest.json,
 // so two runs can be compared by URL and viewport rather than by filename.
 
+import type { PageComponent } from './components.js';
 import type { PageFacts } from './facts.js';
 import type { PageSection, StyleSignals } from './structure.js';
 import type { TechFinding } from './tech.js';
@@ -48,6 +49,8 @@ export interface ManifestEntry {
   tech?: TechFinding[];
   /** The colours, type styles, spacing, corner radii and shadows the page is built from. */
   tokens?: DesignTokens;
+  /** Buttons, forms, tables, cards, pricing cards and testimonials found on the page, top to bottom. */
+  components?: PageComponent[];
 }
 
 export interface ManifestFailure {

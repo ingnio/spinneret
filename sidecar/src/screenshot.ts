@@ -10,6 +10,7 @@ import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownP
 import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
 import { cleanStructure, collectStructure, type PageStructure } from './structure.js';
+import { cleanComponents, collectComponents, type PageComponent } from './components.js';
 import { buildTokens, collectTokenSignals, type DesignTokens } from './tokens.js';
 import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechFinding } from './tech.js';
 import { DEFAULT_STITCH_OPTIONS, captureScreens, stitchImages, type StitchImages } from './stitch.js';
@@ -191,6 +192,16 @@ export async function takeScreenshots(
           }
         }
 
+        // The parts its sections are built from: buttons, forms, cards and the like
+        let components: PageComponent[] = [];
+        if (page.evaluate) {
+          try {
+            components = cleanComponents(await page.evaluate(collectComponents, undefined));
+          } catch {
+            // As above
+          }
+        }
+
         // Its design tokens: the colours, type, spacing, corners and shadows in use
         let tokens: DesignTokens | null = null;
         if (page.evaluate) {
@@ -304,6 +315,7 @@ export async function takeScreenshots(
           if (structure.style) recorded.style = structure.style;
           if (tech.length > 0) recorded.tech = tech;
           if (tokens) recorded.tokens = tokens;
+          if (components.length > 0) recorded.components = components;
         }
       } catch (err) {
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {
