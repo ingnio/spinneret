@@ -267,9 +267,14 @@ describe('takeScreenshots', () => {
     it('adds the built-in cookie banner selectors when enabled', async () => {
       const { evaluate } = await runWithPage({ ...baseCmd, hideCookieBanners: true, hideSelectors: ['#promo'] });
 
-      const selectors = evaluate.mock.calls[0][1] as string[];
+      const selectors = evaluate.mock.calls.find((call) => (call[0] as { name: string }).name === 'hideElementsInPage')![1] as string[];
       expect(selectors).toContain('#onetrust-consent-sdk');
       expect(selectors).toContain('#promo');
+    });
+
+    it('also hides what is laid over the page, before the listed selectors and after', async () => {
+      const { evaluate } = await runWithPage({ ...baseCmd, hideCookieBanners: true });
+      expect(evaluate.mock.calls.map((call) => (call[0] as { name: string }).name)).toEqual(['hideOverlaysInPage', 'hideElementsInPage', 'hideOverlaysInPage']);
     });
 
     it('does not touch the page when there is nothing to hide', async () => {
@@ -373,7 +378,10 @@ describe('takeScreenshots', () => {
       captureByScreen: true,
     };
     // A page 2000px tall in an 800px viewport; image sizes are read from the fake buffers' text
-    const run = async (cmd: ScreenshotCommand, opts: { pageHeight?: number; fullHeight?: number; failAt?: number } = {}) => {
+    const run = async (
+      cmd: ScreenshotCommand,
+      opts: { pageHeight?: number; fullHeight?: number; failAt?: number; inner?: boolean; bare?: { full: number; joined: number } } = {},
+    ) => {
       const pageHeight = opts.pageHeight ?? 2000;
       const shots: boolean[] = [];
       const steps: { top: number; hidePinned: boolean }[] = [];
@@ -382,9 +390,12 @@ describe('takeScreenshots', () => {
         setViewportSize: vi.fn().mockResolvedValue(undefined),
         goto: vi.fn().mockResolvedValue({ status: () => 200 }),
         evaluate: vi.fn().mockImplementation(async (fn: { name: string }, arg: { top: number; hidePinned: boolean }) => {
+          if (fn.name === 'scrollThroughPage') return { height: pageHeight, steps: 3, inner: Boolean(opts.inner) };
           if (fn.name !== 'showScreen') return {};
           if (opts.failAt === steps.length) throw new Error('Execution context was destroyed');
           steps.push({ top: arg.top, hidePinned: arg.hidePinned });
+          // What scrolls is 700px tall under a 100px bar the page keeps in place
+          if (opts.inner) return { scrollTop: Math.min(arg.top, pageHeight - 700), pageHeight, viewportHeight: 800, frameTop: 100, frameHeight: 700, inner: true };
           return { scrollTop: Math.min(arg.top, pageHeight - 800), pageHeight, viewportHeight: 800 };
         }),
         screenshot: vi.fn().mockImplementation(async ({ fullPage }: { fullPage: boolean }) => {
@@ -398,6 +409,12 @@ describe('takeScreenshots', () => {
         height: Number(buffer.toString().split(':')[1]),
       }));
       deps.stitchImages = vi.fn().mockImplementation(async (_tiles, size: { height: number }) => Buffer.from(`joined:${size.height}`));
+      if (opts.bare) {
+        deps.measureEmpty = vi.fn().mockImplementation(async (buffer: Buffer) => {
+          const [kind, height] = buffer.toString().split(':');
+          return { share: kind === 'full' ? opts.bare!.full : opts.bare!.joined, height: Number(height) };
+        });
+      }
       const emitted: any[] = [];
       await takeScreenshots(cmd, (json) => emitted.push(JSON.parse(json)), deps);
       const saved = (deps.writeFile as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[1])).filter((text) => /^(full|joined):/.test(text));
@@ -431,6 +448,36 @@ describe('takeScreenshots', () => {
       // The document is one screen tall but the full-page shot is not: it scrolls inside something
       const { saved } = await run(baseCmd, { pageHeight: 800, fullHeight: 6000 });
       expect(saved).toEqual(['full:6000']);
+    });
+
+    it('goes screen by screen unasked when the page scrolls inside an element', async () => {
+      // The document is one screen tall; what scrolls inside it is 2000px
+      const { saved, deps } = await run(
+        { ...baseCmd, captureByScreen: false, scrollBeforeCapture: true },
+        { pageHeight: 2000, fullHeight: 800, inner: true },
+      );
+      const tiles = (deps.stitchImages as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      // The bar above once, then what scrolls under it
+      expect(tiles.map((t: any) => [t.top, t.cropTop, t.height])).toEqual([[0, 0, 100], [100, 100, 700], [800, 100, 700], [1500, 200, 600]]);
+      expect(saved).toEqual(['joined:2100']);
+    });
+
+    it('tries a mostly bare page screen by screen and keeps that when it shows more', async () => {
+      const { saved, steps } = await run({ ...baseCmd, captureByScreen: false, autoByScreen: true }, { pageHeight: 6000, bare: { full: 0.8, joined: 0.1 } });
+      expect(steps.length).toBeGreaterThan(1);
+      expect(saved).toEqual(['joined:6000']);
+    });
+
+    it('keeps the full-page shot when screen by screen is as bare', async () => {
+      const { saved } = await run({ ...baseCmd, captureByScreen: false, autoByScreen: true }, { pageHeight: 6000, bare: { full: 0.8, joined: 0.7 } });
+      expect(saved).toEqual(['full:6000']);
+    });
+
+    it('does not try again a page that is not bare, or one too short to matter', async () => {
+      const full = await run({ ...baseCmd, captureByScreen: false, autoByScreen: true }, { pageHeight: 6000, bare: { full: 0.1, joined: 0 } });
+      expect(full.steps).toEqual([]);
+      const short = await run({ ...baseCmd, captureByScreen: false, autoByScreen: true }, { pageHeight: 1600, bare: { full: 0.9, joined: 0 } });
+      expect(short.steps).toEqual([]);
     });
 
     it('keeps the full-page shot when a screen fails', async () => {

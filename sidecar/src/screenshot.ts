@@ -5,7 +5,7 @@ import { PDFDocument } from 'pdf-lib';
 import { serializeResponse, type ScreenshotCommand } from './protocol.js';
 import { urlToFilename, urlToFilenameDeduped } from './filename.js';
 import { gotoWithRetry, type GotoLikePage } from './retry.js';
-import { hideElementsInPage, resolveHideSelectors } from './hide.js';
+import { hideElementsInPage, hideOverlaysInPage, resolveHideSelectors } from './hide.js';
 import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownPage, scrollThroughPage } from './scroll.js';
 import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
@@ -13,7 +13,7 @@ import { cleanStructure, collectStructure, type PageStructure } from './structur
 import { cleanComponents, collectComponents, type PageComponent } from './components.js';
 import { buildTokens, collectTokenSignals, type DesignTokens } from './tokens.js';
 import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechFinding } from './tech.js';
-import { DEFAULT_STITCH_OPTIONS, captureScreens, stitchImages, type StitchImages } from './stitch.js';
+import { DEFAULT_STITCH_OPTIONS, captureScreens, measureEmpty, stitchImages, type MeasureEmpty, type StitchImages } from './stitch.js';
 
 export interface ScreenshotDeps {
   newPage: () => Promise<{
@@ -39,6 +39,8 @@ export interface ScreenshotDeps {
   cropImage?: (buffer: Buffer, region: { left: number; top: number; width: number; height: number }) => Promise<Buffer>;
   /** Joins screen-by-screen shots into one image. Defaults to sharp. */
   stitchImages?: StitchImages;
+  /** How much of a full-page shot is one bare stretch. Defaults to sharp. */
+  measureEmpty?: MeasureEmpty;
   readFile?: (path: string) => Promise<Buffer>;
   /**
    * Reads and writes the run's manifest.json. When absent no manifest is kept.
@@ -64,6 +66,10 @@ function pngSize(buffer: Buffer): { width: number; height: number } | null {
 const DEFAULT_VIEWPORT_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 800;
 const PAGE_TIMEOUT = 30_000;
+/** A full-page shot is tried again screen by screen when one bare stretch is this share of it … */
+const BARE_SHARE = 0.3;
+/** … and at least this many screens long. */
+const BARE_SCREENS = 2;
 
 async function defaultGetImageSize(buffer: Buffer): Promise<{ width: number; height: number }> {
   const meta = await sharp(buffer).metadata();
@@ -151,12 +157,25 @@ export async function takeScreenshots(
           await new Promise((r) => setTimeout(r, delayMs));
         }
 
+        // A popup that opened over the page can stop it from scrolling, so
+        // those go first. A failure here must not cost the screenshot.
+        if (cmd.hideCookieBanners && page.evaluate) {
+          try {
+            await page.evaluate(hideOverlaysInPage, undefined);
+          } catch {
+            // Page navigated or blocked evaluation — capture it as it is
+          }
+        }
+
         // Scroll once the page has had its delay to start up, so its lazy
         // loaders and scroll observers are listening. Like hiding below, a
         // failure here must not cost the screenshot.
+        let scrollsInside = false;
         if (cmd.scrollBeforeCapture && page.evaluate) {
           try {
-            await page.evaluate(scrollThroughPage, DEFAULT_SCROLL_OPTIONS);
+            const scrolled = await page.evaluate(scrollThroughPage, DEFAULT_SCROLL_OPTIONS);
+            // The document is one screen tall and the page moves inside an element
+            scrollsInside = Boolean(scrolled?.inner);
           } catch {
             // Page navigated or blocked evaluation — capture it as it is
           }
@@ -169,6 +188,14 @@ export async function takeScreenshots(
             await page.evaluate(hideElementsInPage, hideSelectors);
           } catch {
             // Page navigated or blocked evaluation — capture it as it is
+          }
+        }
+        // And again what is laid over the page, for what opened while it was scrolled
+        if (cmd.hideCookieBanners && page.evaluate) {
+          try {
+            await page.evaluate(hideOverlaysInPage, undefined);
+          } catch {
+            // As above
           }
         }
 
@@ -230,8 +257,9 @@ export async function takeScreenshots(
 
         // Screen by screen first, for pages that only draw what is on screen.
         // Like scrolling, a failure here must not cost the screenshot.
+        // A page that scrolls inside an element has no other way to be captured whole.
         let stitched: Buffer | null = null;
-        if (cmd.captureByScreen) {
+        if (cmd.captureByScreen || scrollsInside) {
           try {
             const screens = await captureScreens(page);
             if (screens) stitched = await (deps.stitchImages ?? stitchImages)(screens.tiles, screens);
@@ -246,6 +274,24 @@ export async function takeScreenshots(
           // scrolls somewhere the screens could not follow
           const [joined, whole] = await Promise.all([getSize(stitched), getSize(fullBuffer)]);
           if (joined.height >= whole.height * DEFAULT_STITCH_OPTIONS.minHeightShare) fullBuffer = stitched;
+        } else if (cmd.autoByScreen && !cmd.captureByScreen && page.evaluate) {
+          // A long shot that is mostly one bare stretch is a page that only
+          // draws what is on screen. Try it screen by screen, and keep that
+          // when it shows more. A failure here keeps the full-page shot.
+          try {
+            const measure = deps.measureEmpty ?? measureEmpty;
+            const bare = await measure(fullBuffer);
+            if (bare.share >= BARE_SHARE && bare.height * bare.share >= BARE_SCREENS * VIEWPORT_HEIGHT) {
+              const screens = await captureScreens(page);
+              if (screens) {
+                const joined = await (deps.stitchImages ?? stitchImages)(screens.tiles, screens);
+                const [size, joinedBare] = await Promise.all([getSize(joined), measure(joined)]);
+                if (size.height >= bare.height * DEFAULT_STITCH_OPTIONS.minHeightShare && joinedBare.share <= bare.share * 0.6) fullBuffer = joined;
+              }
+            }
+          } catch {
+            // Keep the full-page shot
+          }
         }
 
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import sharp from 'sharp';
-import { captureScreens, screenRegion, stitchImages, type ScreenState } from '../src/stitch.js';
+import { captureScreens, measureEmpty, screenRegion, stitchImages, type ScreenState } from '../src/stitch.js';
 
 const at = (scrollTop: number, pageHeight = 2000): ScreenState => ({ scrollTop, pageHeight, viewportHeight: 800 });
 
@@ -25,6 +25,42 @@ describe('screenRegion', () => {
     expect(screenRegion(2000, at(1200), 2000)).toBeNull();
   });
 });
+
+describe('screenRegion inside an element', () => {
+  const inside = (scrollTop: number): ScreenState => ({ scrollTop, pageHeight: 2000, viewportHeight: 800, frameTop: 100, frameHeight: 700, inner: true });
+
+  it('keeps the rows of the element, not of the whole shot', () => {
+    expect(screenRegion(0, inside(0), 2000)).toEqual({ cropTop: 100, height: 700 });
+    expect(screenRegion(1400, inside(1300), 2000)).toEqual({ cropTop: 200, height: 600 });
+  });
+
+  it('is null when the element did not scroll far enough', () => {
+    expect(screenRegion(700, inside(0), 2000)).toBeNull();
+  });
+})
+
+describe('measureEmpty', () => {
+  const page = async (bands: [height: number, flat: boolean][]) => {
+    const width = 96;
+    const rows = bands.flatMap(([height, flat]) => Array.from({ length: height }, () => flat));
+    const pixels = Buffer.alloc(width * rows.length * 3);
+    rows.forEach((flat, y) => {
+      for (let x = 0; x < width; x++) pixels.fill(flat ? 250 : (x * 37 + y * 11) % 256, (y * width + x) * 3, (y * width + x) * 3 + 3);
+    });
+    return sharp(pixels, { raw: { width, height: rows.length, channels: 3 } }).png().toBuffer();
+  };
+
+  it('is the longest bare stretch as a share of the page', async () => {
+    const result = await measureEmpty(await page([[400, false], [2400, true], [400, false], [800, true]]));
+    expect(result.height).toBe(4000);
+    expect(result.share).toBeGreaterThan(0.57);
+    expect(result.share).toBeLessThan(0.63);
+  });
+
+  it('is nothing for a page drawn all the way down', async () => {
+    expect((await measureEmpty(await page([[1600, false]]))).share).toBeLessThan(0.05);
+  });
+})
 
 describe('captureScreens', () => {
   const fakePage = (heightAt: (step: number) => number, scrolls = true) => {
@@ -54,6 +90,37 @@ describe('captureScreens', () => {
   it('stops at the height limit', async () => {
     const result = await captureScreens(fakePage(() => 100_000), { pauseMs: 0, maxHeightPx: 2000, minHeightShare: 0.9 });
     expect(result?.height).toBe(2000);
+  });
+
+  it('joins what scrolls inside an element between what the page keeps above and below it', async () => {
+    const page = {
+      evaluate: async (_fn: unknown, arg: unknown) => {
+        const { top } = arg as { top: number };
+        return { scrollTop: Math.min(top, 1500 - 600), pageHeight: 1500, viewportHeight: 800, frameTop: 120, frameHeight: 600, inner: true } as never;
+      },
+      screenshot: async () => Buffer.from('screen'),
+    };
+    const result = await captureScreens(page);
+    expect(result?.tiles.map((t) => [t.top, t.cropTop, t.height])).toEqual([
+      [0, 0, 120],
+      [120, 120, 600],
+      [720, 120, 600],
+      [1320, 420, 300],
+      [1620, 720, 80],
+    ]);
+    expect(result?.height).toBe(1700);
+  });
+
+  it('keeps only the columns that scroll after the first screen when something stays put beside them', async () => {
+    const page = {
+      evaluate: async (_fn: unknown, arg: unknown) => {
+        const { top } = arg as { top: number };
+        return { scrollTop: Math.min(top, 800), pageHeight: 1600, viewportHeight: 800, frameTop: 0, frameHeight: 800, frameLeft: 240, frameWidth: 1040, inner: true } as never;
+      },
+      screenshot: async () => Buffer.from('screen'),
+    };
+    const result = await captureScreens(page);
+    expect(result?.tiles.map((t) => [t.top, t.left, t.width])).toEqual([[0, undefined, undefined], [800, 240, 1040]]);
   });
 
   it('gives up when the page will not scroll', async () => {

@@ -36,6 +36,7 @@ const CAPTURE_KEYS: Record<string, 'boolean' | 'value' | 'list' | 'widths'> = {
   'screenshot-delay': 'value',
   'no-scroll': 'boolean',
   'by-screen': 'boolean',
+  'no-auto-screen': 'boolean',
   video: 'boolean',
   'video-speed': 'value',
   hide: 'list',

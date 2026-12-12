@@ -75,6 +75,11 @@ export interface ScreenshotCommand {
    * only draw what is on screen. Slower than a single full-page shot.
    */
   captureByScreen?: boolean;
+  /**
+   * Switch to screen-by-screen capture for a page whose full-page shot comes
+   * out mostly bare, and keep the joined image when it shows more.
+   */
+  autoByScreen?: boolean;
   /** Hide the consent banners of common cookie tools before capturing. */
   hideCookieBanners?: boolean;
   /** Extra CSS selectors to hide before capturing. */

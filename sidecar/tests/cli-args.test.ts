@@ -47,7 +47,7 @@ describe('parseCliArgs', () => {
       '--include', '/docs/', '--include', '/api/', '--exclude', 'print',
       '--subdomains', '--no-sitemap', '--ignore-robots',
       '--viewport', '1280, 375', '--split-height', '2000', '--screenshot-delay', '0.5',
-      '--hide', '#chat', '--hide', '.popup, .modal', '--keep-cookie-banners', '--no-scroll', '--by-screen', '--no-report', '--video', '--video-speed', 'slow',
+      '--hide', '#chat', '--hide', '.popup, .modal', '--keep-cookie-banners', '--no-scroll', '--by-screen', '--no-auto-screen', '--no-report', '--video', '--video-speed', 'slow',
     ]);
 
     expect(opts.outDir).toBe('shots');

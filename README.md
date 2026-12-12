@@ -17,7 +17,7 @@ A desktop app for crawling websites and capturing full-page screenshots. Built w
 - **Login Automation** — Auto-fill common login forms before crawling authenticated sites
 - **Cookie Injection** — Inject session cookies for sites without standard login flows
 - **Scroll Before Capture** — Scrolls each page first so lazy-loaded images and scroll-triggered content are in the screenshot
-- **Hide Elements** — Removes common cookie banners from screenshots, plus anything matching your own CSS selectors
+- **Hide Elements** — Removes cookie banners and popups that open by themselves from screenshots, plus anything matching your own CSS selectors
 - **Subdomains** — Optionally follow links onto subdomains of the start site
 - **URL Filters** — Include or exclude parts of a site by path pattern
 - **Sitemap Discovery** — Reads the site's sitemap to find pages that nothing links to
@@ -115,7 +115,7 @@ In development (`npm run tauri dev`) the browser comes from Playwright's own cac
 | Screenshot Delay | Seconds to wait after page load before capturing |
 | Scroll Before Capture | Scroll each page top to bottom before capturing, so lazy-loaded content is included (on by default) |
 | Scroll Video | Also record a `.webm` video of each page scrolling from top to bottom at a steady speed (off by default; slow, normal or fast) |
-| Hide Elements | Hide common cookie banners before capture, and any elements matching your own CSS selectors (one per line) |
+| Hide Elements | Hide cookie banners and popups that open by themselves before capture, and any elements matching your own CSS selectors (one per line) |
 | Viewports | Capture at desktop (1280), tablet (768), and/or mobile (375) widths |
 | Export PDF | Auto-generate a PDF of all screenshots |
 | HTML Report | Write `index.html` into the output folder: a gallery of the run with previews, a URL filter and links to the full screenshots (on by default) |

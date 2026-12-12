@@ -96,6 +96,19 @@ export function collectDomFacts(): DomFacts {
     hash = Math.imul(hash, 0x01000193);
   }
   const scroller = document.scrollingElement ?? document.documentElement;
+  // A page that scrolls inside an element that fills the window is as tall as
+  // what scrolls there, with whatever sits above and below it
+  let pageHeight = scroller.scrollHeight;
+  if (pageHeight <= window.innerHeight + 1 && document.body && document.body.scrollHeight <= window.innerHeight + 1) {
+    let tallest = 0;
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*')).slice(0, 5000)) {
+      if (el.scrollHeight <= el.clientHeight + 50 || el.scrollHeight <= tallest) continue;
+      if (el.clientHeight < window.innerHeight * 0.5 || el.clientWidth < window.innerWidth * 0.5) continue;
+      if (!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) continue;
+      tallest = el.scrollHeight;
+      pageHeight = Math.max(window.innerHeight, window.innerHeight - el.clientHeight + el.scrollHeight);
+    }
+  }
   const canonical = document.querySelector('link[rel="canonical"]');
 
   return {
@@ -119,7 +132,7 @@ export function collectDomFacts(): DomFacts {
     },
     forms: document.forms.length,
     pageWidth: scroller.scrollWidth,
-    pageHeight: scroller.scrollHeight,
+    pageHeight,
   };
 }
 

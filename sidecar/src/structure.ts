@@ -110,7 +110,21 @@ export function collectStructure(): PageStructure {
   const scroller = document.scrollingElement ?? document.documentElement;
   const viewWidth = document.documentElement.clientWidth || window.innerWidth;
   const viewHeight = window.innerHeight;
-  const pageHeight = scroller.scrollHeight;
+  // A page that scrolls inside an element that fills the window is as tall as
+  // what scrolls there, with whatever sits above and below it
+  let pageHeight = scroller.scrollHeight;
+  let scrollsInside: Element | null = null;
+  if (pageHeight <= viewHeight + 1 && document.body && document.body.scrollHeight <= viewHeight + 1) {
+    let tallest = 0;
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*')).slice(0, 5000)) {
+      if (el.scrollHeight <= el.clientHeight + 50 || el.scrollHeight <= tallest) continue;
+      if (el.clientHeight < viewHeight * 0.5 || el.clientWidth < window.innerWidth * 0.5) continue;
+      if (!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) continue;
+      tallest = el.scrollHeight;
+      scrollsInside = el;
+      pageHeight = Math.max(viewHeight, viewHeight - el.clientHeight + el.scrollHeight);
+    }
+  }
   const scrollX = window.scrollX;
   const scrollY = window.scrollY;
   const SKIPPED = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR']);
@@ -168,7 +182,8 @@ export function collectStructure(): PageStructure {
 
     const wide = kids.filter((k) => k.getBoundingClientRect().width >= viewWidth * 0.6);
     const headed = wide.filter((k) => k.querySelector('h1, h2') !== null).length;
-    const pageSized = isBody || rect.height >= pageHeight * 0.6;
+    // What the page scrolls inside is one screen tall itself, and so is all that holds it
+    const pageSized = isBody || rect.height >= pageHeight * 0.6 || (scrollsInside !== null && el.contains(scrollsInside));
     const opens =
       !ownContent &&
       depth < 12 &&

@@ -1,6 +1,10 @@
 // Scrolling a page from top to bottom before it is captured, so content that
 // only loads or appears when scrolled into view (lazy images, scroll-triggered
 // reveals) is present in a full-page screenshot.
+//
+// What scrolls is usually the document. On some pages it is <body>, and on
+// others an element that fills the window while the document stays one screen
+// tall; the page is then captured screen by screen (see stitch.ts).
 
 export interface ScrollOptions {
   /** Pause after each step, giving observers and lazy loaders time to react. */
@@ -28,20 +32,34 @@ export const DEFAULT_SCROLL_OPTIONS: ScrollOptions = {
  * cannot call other functions from this module, and it avoids named inner
  * functions because some bundlers wrap those in helpers the page doesn't have.
  */
-export async function scrollThroughPage(opts: ScrollOptions): Promise<{ height: number; steps: number }> {
+export async function scrollThroughPage(opts: ScrollOptions): Promise<{ height: number; steps: number; inner: boolean }> {
   const started = Date.now();
   // Some pages scroll <body> and leave the document itself one screen tall
   const root = document.scrollingElement ?? document.documentElement;
   const body = document.body;
-  const scroller =
+  let scroller: Element =
     root.scrollHeight <= window.innerHeight + 1 && body && body.scrollHeight > window.innerHeight + 1 ? body : root;
+  // Others scroll inside an element that fills the window, and neither of those moves
+  let inner = false;
+  if (scroller.scrollHeight <= window.innerHeight + 1 && body) {
+    for (const el of Array.from(body.querySelectorAll<HTMLElement>('*')).slice(0, 5000)) {
+      if (el.scrollHeight <= el.clientHeight + 50) continue;
+      if (el.clientHeight < window.innerHeight * 0.5 || el.clientWidth < window.innerWidth * 0.5) continue;
+      if (!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) continue;
+      if (inner && el.scrollHeight <= scroller.scrollHeight) continue;
+      scroller = el;
+      inner = true;
+    }
+  }
+  // A page that snaps to its sections would not stop where it is told to
+  if (inner) (scroller as HTMLElement).style.setProperty('scroll-snap-type', 'none', 'important');
   const step = Math.max(200, Math.floor(window.innerHeight * 0.8));
   let position = 0;
   let steps = 0;
 
   // The height is re-read every step because lazy content makes pages grow
   while (Date.now() - started < opts.maxDurationMs) {
-    const bottom = Math.min(scroller.scrollHeight, opts.maxHeightPx) - window.innerHeight;
+    const bottom = Math.min(scroller.scrollHeight, opts.maxHeightPx) - (inner ? scroller.clientHeight : window.innerHeight);
     if (position >= bottom) break;
     position = Math.min(position + step, bottom);
     scroller.scrollTo({ top: position, behavior: 'instant' });
@@ -70,7 +88,7 @@ export async function scrollThroughPage(opts: ScrollOptions): Promise<{ height: 
   // Let the page settle back at the top (sticky headers, scroll listeners)
   await new Promise((resolve) => setTimeout(resolve, 150));
 
-  return { height: scroller.scrollHeight, steps };
+  return { height: scroller.scrollHeight, steps, inner };
 }
 
 export type ScrollVideoSpeed = 'slow' | 'normal' | 'fast';
