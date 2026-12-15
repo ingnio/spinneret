@@ -277,6 +277,17 @@ describe('takeScreenshots', () => {
       expect(evaluate.mock.calls.map((call) => (call[0] as { name: string }).name)).toEqual(['hideOverlaysInPage', 'hideElementsInPage', 'hideOverlaysInPage']);
     });
 
+    it('presses what was asked for, in order, before anything is hidden or captured', async () => {
+      const { calls, evaluate } = await runWithPage({ ...baseCmd, clicks: [' Enter site ', '', '#age-yes'], hideSelectors: ['#promo'] });
+
+      expect(calls.at(-1)).toBe('screenshot');
+      expect(evaluate.mock.calls.map((call) => [(call[0] as { name: string }).name, call[1]])).toEqual([
+        ['clickInPage', 'Enter site'],
+        ['clickInPage', '#age-yes'],
+        ['hideElementsInPage', ['#promo']],
+      ]);
+    });
+
     it('does not touch the page when there is nothing to hide', async () => {
       const { calls } = await runWithPage({ ...baseCmd, hideCookieBanners: false, hideSelectors: ['  '] });
       expect(calls).toEqual(['screenshot']);

@@ -26,6 +26,8 @@ export interface CaptureSettings {
   /** Absent in manifests written before loading and opening screens were handled. */
   passGates?: boolean;
   hideSelectors: string[];
+  /** What was asked to be pressed before capturing. Absent in manifests written before that existed. */
+  clicks?: string[];
   scrollVideo: boolean;
   scrollVideoSpeed: string;
   headless: boolean;

@@ -41,6 +41,7 @@ const CAPTURE_KEYS: Record<string, 'boolean' | 'value' | 'list' | 'widths'> = {
   video: 'boolean',
   'video-speed': 'value',
   hide: 'list',
+  click: 'list',
   'keep-cookie-banners': 'boolean',
   'login-url': 'value',
   'login-user': 'value',

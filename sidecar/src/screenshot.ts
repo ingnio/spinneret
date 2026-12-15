@@ -16,6 +16,7 @@ import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechF
 import { buildFonts, cleanFontSignals, collectFontSignals, watchFonts, type PageFont } from './fonts.js';
 import { watchServices, type ThirdParty } from './services.js';
 import { passGates, type GateResult } from './gates.js';
+import { CLICK_SETTLE_MS, clickInPage, resolveClicks } from './click.js';
 import { DEFAULT_STITCH_OPTIONS, captureScreens, measureEmpty, stitchImages, type MeasureEmpty, type StitchImages } from './stitch.js';
 
 export interface ScreenshotDeps {
@@ -69,6 +70,8 @@ function pngSize(buffer: Buffer): { width: number; height: number } | null {
 const DEFAULT_VIEWPORT_WIDTH = 1280;
 const VIEWPORT_HEIGHT = 800;
 const PAGE_TIMEOUT = 30_000;
+// How long the page goes on hiding what opens over it, once the last look is done
+const OVERLAY_WATCH_MS = 120_000;
 /** A full-page shot is tried again screen by screen when one bare stretch is this share of it … */
 const BARE_SHARE = 0.3;
 /** … and at least this many screens long. */
@@ -119,6 +122,7 @@ export async function takeScreenshots(
     manifestEntries.push({ url, viewport, files: filenames.map((name) => folderPrefix(dir) + name) });
   };
   const hideSelectors = resolveHideSelectors(cmd.hideCookieBanners, cmd.hideSelectors);
+  const clicks = resolveClicks(cmd.clicks);
 
   // Outer loop: viewports — minimizes viewport switching
   for (const vpWidth of viewports) {
@@ -174,6 +178,20 @@ export async function takeScreenshots(
           }
         }
 
+        // What was asked to be pressed, in the order given, each with a moment
+        // for the page to answer. One that is not there is passed over.
+        if (clicks.length > 0 && page.evaluate) {
+          for (const wanted of clicks) {
+            try {
+              const pressed = await page.evaluate(clickInPage, wanted);
+              if (pressed !== null) await new Promise((r) => setTimeout(r, CLICK_SETTLE_MS));
+            } catch {
+              // Pressing it may have loaded another page; give that a moment too
+              await new Promise((r) => setTimeout(r, CLICK_SETTLE_MS));
+            }
+          }
+        }
+
         // A popup that opened over the page can stop it from scrolling, so
         // those go first. A failure here must not cost the screenshot.
         if (cmd.hideCookieBanners && page.evaluate) {
@@ -207,10 +225,11 @@ export async function takeScreenshots(
             // Page navigated or blocked evaluation — capture it as it is
           }
         }
-        // And again what is laid over the page, for what opened while it was scrolled
+        // And again what is laid over the page, for what opened while it was
+        // scrolled; and a watch is left for what opens before the screenshot is done
         if (cmd.hideCookieBanners && page.evaluate) {
           try {
-            await page.evaluate(hideOverlaysInPage, undefined);
+            await page.evaluate(hideOverlaysInPage, { forMs: OVERLAY_WATCH_MS, selectors: hideSelectors });
           } catch {
             // As above
           }
@@ -498,6 +517,7 @@ export async function takeScreenshots(
       hideCookieBanners: Boolean(cmd.hideCookieBanners),
       passGates: Boolean(cmd.passGates),
       hideSelectors: (cmd.hideSelectors ?? []).map((s) => s.trim()).filter(Boolean),
+      ...(clicks.length > 0 ? { clicks } : {}),
       scrollVideo: Boolean(cmd.scrollVideo),
       scrollVideoSpeed: cmd.scrollVideoSpeed ?? 'normal',
       headless: cmd.headless !== false,

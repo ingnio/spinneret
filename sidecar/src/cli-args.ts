@@ -44,7 +44,9 @@ Screenshots:
       --video                Also record a video of each page scrolling down
       --video-speed <speed>  slow, normal or fast (default: normal)
       --hide <selector>      Hide elements matching a CSS selector (repeatable)
-      --keep-cookie-banners  Don't hide cookie banners and popups
+      --click <text>         Press the button or link with these words, or matching
+                             this CSS selector, before capturing (repeatable)
+      --keep-cookie-banners  Don't hide cookie banners, popups and chat widgets
 
 Session:
       --cookie <name=value>  Send a cookie, scoped to the start host (repeatable)
@@ -200,6 +202,7 @@ export function parseCliArgs(
         video: { type: 'boolean' },
         'video-speed': { type: 'string' },
         hide: { type: 'string', multiple: true },
+        click: { type: 'string', multiple: true },
         'keep-cookie-banners': { type: 'boolean' },
         cookie: { type: 'string', multiple: true },
         'login-url': { type: 'string' },
@@ -322,6 +325,7 @@ export function parseCliArgs(
       scrollVideoSpeed: videoSpeed,
       hideCookieBanners: !values['keep-cookie-banners'],
       hideSelectors: values.hide ?? [],
+      clicks: values.click ?? [],
     },
   };
 }

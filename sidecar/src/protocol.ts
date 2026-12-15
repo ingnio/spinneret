@@ -86,6 +86,8 @@ export interface ScreenshotCommand {
   hideCookieBanners?: boolean;
   /** Extra CSS selectors to hide before capturing. */
   hideSelectors?: string[];
+  /** Buttons or links to press before capturing, each by its words or a CSS selector. */
+  clicks?: string[];
 }
 
 export interface CancelCrawlCommand {
