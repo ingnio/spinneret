@@ -15,6 +15,16 @@ export interface ExtrasPage {
   url?: () => string;
 }
 
+/** Where a page's files are being written, for an add-on that keeps files of its own beside them. */
+export interface ExtrasWhere {
+  /** The run folder, which holds manifest.json. */
+  runDir: string;
+  /** The folder this page's screenshots go in: the run folder, or one inside it named for the width. */
+  dir: string;
+  /** The width the page is being captured at. */
+  viewport: number;
+}
+
 export interface PageExtras {
   /**
    * Called as soon as a page exists, before it goes anywhere, so that what it
@@ -23,7 +33,7 @@ export interface PageExtras {
    * the page's manifest entry, field by field. A field the engine writes
    * itself is never replaced.
    */
-  watch(page: ExtrasPage): (pageUrl: string) => Promise<Record<string, unknown>>;
+  watch(page: ExtrasPage, where?: ExtrasWhere): (pageUrl: string) => Promise<Record<string, unknown>>;
   /** Rows to add to a page's details in the capture report: a label and its text. */
   reportRows?(entries: ManifestEntry[]): [label: string, text: string][];
 }

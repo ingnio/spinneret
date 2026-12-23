@@ -144,7 +144,7 @@ export async function takeScreenshots(
         const readEvents = watchPage(page, url);
         // An add-on that records more listens from the first request too
         const extras = deps.extras === undefined ? registeredExtras() : deps.extras;
-        const readExtras = extras?.watch(page);
+        const readExtras = extras?.watch(page, { runDir: cmd.outputDir, dir: vpOutputDir, viewport: vpWidth });
         const requestedAt = Date.now();
         const gotoResult = await gotoWithRetry(
           page as unknown as GotoLikePage,
