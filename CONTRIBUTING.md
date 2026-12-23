@@ -27,8 +27,21 @@ Each release also carries two files whose names never change, so one address alw
 
 - `releases/latest/download/Spinneret-setup.exe`, the installer.
 - `releases/latest/download/spinneret.tgz`, the command-line package, which `npm install -g` takes as it is.
+- `releases/latest/download/latest.json`, which installed copies of the app read when they start, to find a newer version.
 
 To check the build without publishing, run the workflow by hand from the Actions tab. The installers and the package are kept as a build artifact.
+
+### Updates inside the app
+
+The app looks for `latest.json` on the newest release when it starts, and offers to install a newer version. It only installs a download signed with the updater key, whose public half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. This is separate from Windows code signing, which the installers do not have.
+
+The private half is not in the repository. The Release workflow reads it from the repository secret `TAURI_SIGNING_PRIVATE_KEY` (**Settings**, then **Secrets and variables**, then **Actions**), which holds the contents of the private key file. The key has no password. If it is ever replaced by one that has, put the password in a second secret, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+A tagged release stops if the key is missing. A run by hand without it, on a fork for example, builds unsigned installers and no `latest.json`.
+
+Keep the private key somewhere safe outside GitHub as well. If the key is lost, installed copies can no longer be updated: they accept nothing signed by a new key, so everyone would have to install by hand once more. A new pair is made with `npm run tauri signer generate -- --ci -w <file>`.
+
+A local `npm run build:all` needs no key and makes unsigned installers. To make signed ones, set `TAURI_SIGNING_PRIVATE_KEY` (the key or the path of its file) and build with `npm run tauri build -- --config src-tauri/tauri.release.conf.json`, which is what turns the signatures on.
 
 ### Publishing to npm
 

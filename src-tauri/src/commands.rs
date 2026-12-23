@@ -70,6 +70,19 @@ pub async fn prepare_engine(app: tauri::AppHandle, state: State<'_, AppState>, h
     Ok(id)
 }
 
+/// Stops the capture engine so that an update can replace its files. Nothing
+/// is reported to the window: this stop was asked for. `prepare_engine`
+/// starts the engine again if the update does not go ahead.
+#[tauri::command]
+pub async fn stop_engine(state: State<'_, AppState>) -> Result<(), String> {
+    // A new generation, so the old process ending is not taken for a failure
+    *state.generation.lock().map_err(|e| e.to_string())? += 1;
+    let stopped = state.sidecar.lock().map_err(|e| e.to_string())?.take();
+    // Dropping the process ends it and waits until it has gone
+    drop(stopped);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn start_crawl(
     state: State<'_, AppState>,

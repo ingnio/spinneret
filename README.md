@@ -88,6 +88,12 @@ The browser is not inside the installer, which keeps it to about 35 MB. See [The
 npm run build:all:offline
 ```
 
+## Updates
+
+When it starts, the app asks GitHub whether a newer version has been released. If there is one it says so, and **Update and restart** downloads it, installs it and opens the app again. Nothing is installed without that click, and nothing but a download signed with Spinneret's updater key is accepted.
+
+The check is one request for `latest.json` on this repository's newest release. A copy of the app older than the first version with this feature has to be updated by running the newer installer once. The `spinneret` command installed from npm is updated with `npm update -g @ingnio/spinneret`.
+
 ## The Browser
 
 Spinneret drives its own copy of Chromium rather than the browser you have installed, so results do not depend on your extensions or profile.

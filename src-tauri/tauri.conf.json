@@ -47,6 +47,15 @@
       ]
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdFQ0ZENjI1MDk2NDg3OEEKUldTS2gyUUpKZGJQZnFIY3ZnSHJUVFdFaVlXWEQzdDQvc3JlRG8zWVVGeFNGWmxlUnZNVG1FQU4K",
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://github.com/ingnio/spinneret/releases/latest/download/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [

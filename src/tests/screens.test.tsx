@@ -16,6 +16,7 @@ const bridge = vi.hoisted(() => ({
   prepareEngine: vi.fn(),
   defaultRunsDir: vi.fn(),
   newRunDir: vi.fn(),
+  findUpdate: vi.fn(),
 }));
 const shell = vi.hoisted(() => ({ handlers: new Map<string, (event: { payload: unknown }) => void>() }));
 
@@ -52,6 +53,9 @@ function show(ui: ReactNode, initial: Partial<AppState> = {}, withNotice = true)
     </AppProvider>,
   );
 }
+
+/** The offer of a newer version, when one is showing. */
+const offer = () => document.querySelector('.update-notice');
 
 /** Lets promises started by a click settle, and the screen redraw. */
 const settle = () => act(async () => {
@@ -537,6 +541,64 @@ describe('when things go wrong in the engine', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('offers a newer version and installs it on request', async () => {
+    let report: (fraction: number | null) => void = () => {};
+    let finish: () => void = () => {};
+    const install = vi.fn((onProgress: (fraction: number | null) => void) => {
+      report = onProgress;
+      return new Promise<void>((resolve) => { finish = resolve; });
+    });
+    bridge.findUpdate.mockResolvedValue({ version: '9.9.9', install });
+    show(<App />, {}, false);
+    await settle();
+    expect(offer()?.textContent).toContain('Spinneret 9.9.9 is available.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update and restart' }));
+    expect(install).toHaveBeenCalledTimes(1);
+    act(() => report(0.42));
+    expect(offer()?.textContent).toContain('Downloading Spinneret 9.9.9… 42%');
+    expect(screen.queryByRole('button', { name: 'Update and restart' })).toBeNull();
+    act(() => report(1));
+    expect(offer()?.textContent).toContain('Spinneret will close and open again');
+    finish();
+  });
+
+  it('says nothing when there is no newer version, or when looking fails', async () => {
+    bridge.findUpdate.mockResolvedValue(null);
+    const first = show(<App />, {}, false);
+    await settle();
+    expect(offer()).toBeNull();
+    first.unmount();
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    bridge.findUpdate.mockRejectedValue(new Error('offline'));
+    show(<App />, {}, false);
+    await settle();
+    expect(offer()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('puts the offer away on Later, and holds it back during a run', async () => {
+    bridge.findUpdate.mockResolvedValue({ version: '9.9.9', install: vi.fn() });
+    show(<App />, { crawlStatus: 'crawling' }, false);
+    await settle();
+    expect(offer()?.textContent).toContain('once this run has finished');
+    expect((screen.getByRole('button', { name: 'Update and restart' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(offer()).toBeNull();
+  });
+
+  it('says why an update could not be installed and offers it again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    bridge.findUpdate.mockResolvedValue({ version: '9.9.9', install: vi.fn().mockRejectedValue(new Error('The signature verification failed')) });
+    show(<App />, {}, false);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Update and restart' }));
+    await settle();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update and restart' })).toBeTruthy();
   });
 
   it('shows a way out when a screen itself fails to draw', () => {

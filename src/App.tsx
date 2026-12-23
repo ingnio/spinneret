@@ -8,6 +8,7 @@ import { SitemapTree } from './screens/SitemapTree';
 import { ScreenshotProgress } from './screens/ScreenshotProgress';
 import { RunsScreen } from './screens/RunsScreen';
 import { Notice } from './components/Notice';
+import { UpdateNotice } from './components/UpdateNotice';
 import { explainError } from './lib/errors';
 
 function App() {
@@ -63,6 +64,7 @@ function App() {
   return (
     <>
       {screen}
+      <UpdateNotice />
       <Notice />
     </>
   );

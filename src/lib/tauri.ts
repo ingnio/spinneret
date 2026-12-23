@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { homeDir, join } from '@tauri-apps/api/path';
+import { check } from '@tauri-apps/plugin-updater';
 import type { CookieEntry, Settings } from '../context/AppContext';
 
 /** A whole number within bounds, whatever was typed into the field. */
@@ -11,6 +12,52 @@ export function whole(value: unknown, min: number, max: number, fallback: number
 /** Starts the browser, downloading it on a first run. Progress arrives as sidecar events. */
 export async function prepareEngine(headless: boolean): Promise<string> {
   return invoke('prepare_engine', { headless });
+}
+
+/** A newer version of the app that has been released. */
+export interface AvailableUpdate {
+  version: string;
+  /**
+   * Downloads the update, then installs it: the app closes as the installer
+   * starts, and opens again when it is done. `onProgress` is told how far the
+   * download has got, from 0 to 1, or null while the size is not known.
+   */
+  install(onProgress: (fraction: number | null) => void): Promise<void>;
+}
+
+/** Asks whether a newer version has been released. Null when this one is the newest. */
+export async function findUpdate(): Promise<AvailableUpdate | null> {
+  // A development build has no installer to replace
+  if (import.meta.env.DEV) return null;
+  const update = await check({ timeout: 15_000 });
+  if (!update) return null;
+  return {
+    version: update.version,
+    async install(onProgress) {
+      let total: number | null = null;
+      let received = 0;
+      await update.download((event) => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength ?? null;
+          onProgress(total ? 0 : null);
+        } else if (event.event === 'Progress') {
+          received += event.data.chunkLength;
+          // Kept just short of 1, which is said once the whole file is in
+          onProgress(total ? Math.min(0.99, received / total) : null);
+        }
+      });
+      onProgress(1);
+      // The installer cannot replace the engine's files while it is running
+      await invoke('stop_engine');
+      try {
+        await update.install();
+      } catch (err) {
+        // Not updated after all, so the engine is needed again
+        await prepareEngine(true).catch(() => undefined);
+        throw err;
+      }
+    },
+  };
 }
 
 export async function startCrawl(

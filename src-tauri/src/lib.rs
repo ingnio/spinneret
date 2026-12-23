@@ -172,9 +172,13 @@ fn spawn_sidecar(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Finds and installs new versions. The address it asks and the key it
+        // checks downloads against are in tauri.conf.json.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             commands::prepare_engine,
+            commands::stop_engine,
             commands::start_crawl,
             commands::start_screenshots,
             commands::cancel_crawl,
