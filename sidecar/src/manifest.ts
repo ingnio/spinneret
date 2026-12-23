@@ -6,7 +6,7 @@ import type { PageFacts } from './facts.js';
 export const MANIFEST_FILENAME = 'manifest.json';
 
 /** Written into each manifest. Kept equal to package.json by a test. */
-export const SPINNERET_VERSION = '0.2.0';
+export const SPINNERET_VERSION = '0.3.0';
 
 /** The capture settings a run used. Never includes cookies or login details. */
 export interface CaptureSettings {
