@@ -9,12 +9,7 @@ import { hideElementsInPage, hideOverlaysInPage, resolveHideSelectors } from './
 import { DEFAULT_GLIDE_OPTIONS, DEFAULT_SCROLL_OPTIONS, GLIDE_SPEEDS, glideDownPage, scrollThroughPage } from './scroll.js';
 import { MANIFEST_FILENAME, mergeManifest, parseManifest, type CaptureSettings, type Manifest, type ManifestEntry, type ManifestFailure } from './manifest.js';
 import { collectDomFacts, watchPage, type DomFacts, type PageFacts } from './facts.js';
-import { cleanStructure, collectStructure, type PageStructure } from './structure.js';
-import { cleanComponents, collectComponents, type PageComponent } from './components.js';
-import { buildTokens, collectTokenSignals, type DesignTokens } from './tokens.js';
-import { cleanTechSignals, collectTechSignals, detectTech, watchTech, type TechFinding } from './tech.js';
-import { buildFonts, cleanFontSignals, collectFontSignals, watchFonts, type PageFont } from './fonts.js';
-import { watchServices, type ThirdParty } from './services.js';
+import { registeredExtras, type PageExtras } from './extras.js';
 import { passGates, type GateResult } from './gates.js';
 import { CLICK_SETTLE_MS, clickInPage, resolveClicks } from './click.js';
 import { DEFAULT_STITCH_OPTIONS, captureScreens, measureEmpty, stitchImages, type MeasureEmpty, type StitchImages } from './stitch.js';
@@ -59,6 +54,8 @@ export interface ScreenshotDeps {
    * run folder. When absent no report is written.
    */
   writeReport?: (outputDir: string, manifest: Manifest, opts: { pdfFile: string | null }) => Promise<string>;
+  /** Records more about each page. Defaults to the registered add-on, if there is one. */
+  extras?: PageExtras | null;
 }
 
 /** Reads a PNG's pixel size from its header, without decoding the image. */
@@ -145,11 +142,9 @@ export async function takeScreenshots(
 
         // Listen for errors and failed sub-resources from the first request
         const readEvents = watchPage(page, url);
-        // And for what the page is built with: its headers and stylesheets
-        const readTech = watchTech(page);
-        // Its font files, and every other party it calls
-        const readFonts = watchFonts(page);
-        const readServices = watchServices(page);
+        // An add-on that records more listens from the first request too
+        const extras = deps.extras === undefined ? registeredExtras() : deps.extras;
+        const readExtras = extras?.watch(page);
         const requestedAt = Date.now();
         const gotoResult = await gotoWithRetry(
           page as unknown as GotoLikePage,
@@ -245,61 +240,11 @@ export async function takeScreenshots(
           }
         }
 
-        // Where its sections are and how it is styled, for the same moment
-        let structure: Partial<PageStructure> = {};
-        if (page.evaluate) {
+        // Whatever an add-on records about the page, for the same moment
+        let more: Record<string, unknown> = {};
+        if (readExtras) {
           try {
-            structure = cleanStructure(await page.evaluate(collectStructure, undefined));
-          } catch {
-            // As above
-          }
-        }
-
-        // The parts its sections are built from: buttons, forms, cards and the like
-        let components: PageComponent[] = [];
-        if (page.evaluate) {
-          try {
-            components = cleanComponents(await page.evaluate(collectComponents, undefined));
-          } catch {
-            // As above
-          }
-        }
-
-        // Its design tokens: the colours, type, spacing, corners and shadows in use
-        let tokens: DesignTokens | null = null;
-        if (page.evaluate) {
-          try {
-            tokens = buildTokens(await page.evaluate(collectTokenSignals, undefined));
-          } catch {
-            // As above
-          }
-        }
-
-        // Its fonts in full: where each comes from, what its files say, how much text it sets
-        let fonts: PageFont[] = [];
-        if (page.evaluate) {
-          try {
-            const signals = cleanFontSignals(await page.evaluate(collectFontSignals, undefined));
-            fonts = buildFonts(signals, await readFonts(), page.url?.() || url);
-          } catch {
-            // As above
-          }
-        }
-
-        // The other parties it calls: analytics, chat, payments and the like
-        let thirdParties: ThirdParty[] = [];
-        try {
-          thirdParties = readServices(page.url?.() || url);
-        } catch {
-          // As above
-        }
-
-        // What it is built with: framework, styling, hosting and the like
-        let tech: TechFinding[] = [];
-        if (page.evaluate) {
-          try {
-            const signals = cleanTechSignals(await page.evaluate(collectTechSignals, undefined));
-            tech = detectTech(signals, await readTech());
+            more = (await readExtras(page.url?.() || url)) ?? {};
           } catch {
             // As above
           }
@@ -415,13 +360,9 @@ export async function takeScreenshots(
           const size = pngSize(fullBuffer);
           if (size) recorded.image = { ...size, bytes: fullBuffer.length };
           recorded.page = facts;
-          if (structure.sections) recorded.sections = structure.sections;
-          if (structure.style) recorded.style = structure.style;
-          if (tech.length > 0) recorded.tech = tech;
-          if (tokens) recorded.tokens = tokens;
-          if (fonts.length > 0) recorded.fonts = fonts;
-          if (thirdParties.length > 0) recorded.thirdParties = thirdParties;
-          if (components.length > 0) recorded.components = components;
+          for (const [field, value] of Object.entries(more)) {
+            if (value !== undefined && !(field in recorded)) recorded[field] = value;
+          }
         }
       } catch (err) {
         const progressBase: { id: string; type: 'screenshot-progress'; url: string; viewport?: number } = {

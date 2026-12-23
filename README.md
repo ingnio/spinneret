@@ -377,79 +377,8 @@ For each page and viewport it records:
 | `page.loadingScreenMs`, `page.loadingScreenStayed` | How long a loading screen was waited for, and whether it was still up when the wait ran out (20 seconds) |
 | `page.entered` | Words of each way in that was pressed on an opening screen, such as `Enter studio` |
 | `page.consoleErrors`, `page.failedRequests` | JavaScript errors, and sub-resources that failed or returned an error status. Each lists up to ten, with the true total in `count` |
-| `sections` | The full-width blocks the page is made of, top to bottom (see below) |
-| `style` | Signs of how the page is styled (see below) |
-| `tech` | What the page is built with, as far as it shows (see below) |
-| `tokens` | The colours, type styles, spacing, corner radii and shadows the page is built from (see below) |
-| `fonts` | Each font the page sets text in: where its files come from, what they say about themselves, and how much text it sets (see below) |
-| `thirdParties` | The other parties the page called: analytics, chat, consent, payments and so on (see below) |
-| `components` | Buttons, forms, tables, cards, pricing cards and testimonials found on the page (see below) |
 
 Pages that could not be captured are listed under `failed` with the reason. The HTML report shows each page's title and flags pages with console errors or failed requests.
-
-### Sections and style
-
-A screenshot cannot say where a page's hero ends and its pricing table begins, so that is measured while the page is open. `sections` lists each full-width block of the page with:
-
-- `x`, `y`, `width`, `height`: where it is, in CSS pixels from the top left of the page. Multiply by `image.width / page.pageWidth` for pixels on the screenshot, so a section can be cut out of the image the run already saved.
-- `tag`, `id`, `classes`, `role`, `label`: how the page's own markup names it.
-- `heading`, `text`, `words`: its first heading and the start of its text.
-- `background`, `backgroundImage`, `fixed`: its own background, and whether it stays in place while the page scrolls.
-- `counts`: headings, links, buttons, images, videos, form inputs, list items, expandable items, quotes, prices, questions, and `repeats`, the size of the largest group of look-alike siblings such as a row of cards.
-
-`style` holds what a still image shows poorly or not at all: the page's background and text colour, whether it is dark, its main background colours and fonts, its largest text size, and counts of animated elements, scroll-driven animations, sticky elements, background blur, gradients, 3D transforms, canvases, videos and large images. `libraries` names any animation, scrolling or 3D library recognised on the page, such as `gsap`, `lenis` or `three`.
-
-Neither is a judgement. A section is not labelled "pricing" and a page is not labelled "minimal": the manifest records what was measured, and naming it is left to whatever reads the file. Sections are found from the page's layout, so a page built in an unusual way can have one split in two or two merged into one.
-
-### What a page is built with
-
-`tech` lists the tools recognised on the page: its framework or site builder, styling and component libraries, animation libraries, font services, hosting, and the analytics and other services it loads. Each has:
-
-- `name` and `category`: for example `Next.js` in `framework`, `Tailwind CSS` in `css`, `Vercel` in `hosting`. The categories are `framework`, `builder`, `cms`, `commerce`, `css`, `ui`, `animation`, `fonts`, `hosting`, `server`, `analytics` and `service`.
-- `version`: only when the page states it, such as in a generator tag or a stylesheet's opening comment.
-- `confidence`: `high` when the tool announces itself, for example by a script path only it uses. `medium` or `low` when it is inferred from habits. shadcn/ui is never `high`: it is code copied into a project and leaves no signature, so it is recognised by its usual theme variables together with the components it is built on.
-- `evidence`: what gave it away, in a few words.
-
-It is read from the page's markup, scripts and stylesheets and from its response headers, all in the browser. What runs only on the server, such as a database, leaves nothing to see. A tool that hides its traces is missed, and a page can carry the traces of a tool it no longer uses.
-
-### Design tokens
-
-`fonts` lists the page's fonts, most used first. A stylesheet's name for a font is often not the font's own: a build tool turns "Inter" into `__Inter_d65c78`, and a site may call a licensed face "Brand Sans". So each entry puts together what the page declares, what the browser fetched, and what the font files state. Each has:
-
-- `family`: the name the page's styles use, tidied of what build tools add. `name`: the font's own name from its file, when that differs.
-- `maker` and `vendor`: who made it, as the file states, and the maker's four-letter mark.
-- `source`: `Google Fonts`, `Adobe Fonts` and the like; `self-hosted`; `another host` (given in `host`); `embedded` in the stylesheet; `system` for a font of the visitor's own; `not loaded` for one the page declares but did not fetch.
-- `weights` and `italic`: what text is actually set in.
-- `variable`, and `axes` with each axis's tag and range when the file could be read.
-- `formats`, `files`, `bytes`: what was fetched for it. `display`: the `font-display` its rules ask for.
-- `share`: the share of the page's text set in it, 0 to 1. `roles`: `heading`, `body` or both.
-
-Up to 16 font files a page are opened to read their names; WOFF2, WOFF, TrueType and OpenType files can be read.
-
-`thirdParties` lists every party the page fetched something from that is not the site itself, known services first and then by number of requests. A site's own second name for its files (`stripecdn.com` for `stripe.com`) counts as the site. Each has `domain`, up to five `hosts`, `requests`, `bytes` (as the responses stated their size) and the `types` of thing fetched. A known service also has its `name` and a `kind`: `analytics`, `tags`, `ads`, `chat`, `consent`, `payments`, `booking`, `video`, `maps`, `fonts`, `cdn`, `errors`, `testing`, `marketing`, `forms`, `auth`, `social`, `search`, `media`, `security` or `hosting`. Where `tech` says what a page is built with from signs in the page, this says who it talks to from the requests it made, so it also catches services loaded by a tag manager.
-
-`tokens` holds the values a page's design is built from. They come from two places: what the site declares, and what is counted on the page.
-
-- `colors`: four lists, each of `{ color, share }` with the colour as hex. `text` is by amount of text, `background` by area painted, `action` is the backgrounds of buttons and button-like links, and `border` is border colours. A partly see-through colour has eight hex digits.
-- `type`: the text styles in use, largest first. Each has `size`, `weight`, `lineHeight` and `letterSpacing` in CSS pixels, the `family`, the element it is most used on in `use` (such as `h1` or `p`), and its `share` of the page's text.
-- `spacing`: `values` lists the gaps, padding and margins used three times or more, smallest first, with a `count` each. `base` is 4 or 8 when most of them are multiples of it.
-- `radii`: corner radii used more than once, with a `count` each. 9999 stands for a fully round corner, whatever number was written to get it.
-- `shadows`: the most used box shadows, as written.
-- `variables`: the custom properties in force on the page's root element, by the site's own names, such as `--color-primary`. Each has its `value` and, when that is a colour, the same as hex in `color`. Variables a framework uses only for its own workings are left out.
-
-### Components
-
-`components` lists the parts a page's sections are built from, top to bottom, up to 40 a page. Each has:
-
-- `kind`: one of `button`, `form`, `table`, `card`, `pricing-card` or `testimonial`.
-- `x`, `y`, `width`, `height`: where it is on the page in CSS pixels, as for sections, so it can be cut from the screenshot.
-- `tag`, `text`: the element it is and the start of what it says.
-- `alike`: how many like it sit side by side, itself included. A button, form or table has 1.
-- `style`: how it is drawn: `radius` (9999 for fully round), `padding` as top, right, bottom and left, `background`, `color` and `border` as hex where it has them, `borderWidth`, `shadow`, `fontSize`, `fontWeight` and `fontFamily`.
-
-A table or a form is found by its markup. The other kinds are rules of thumb. Buttons are links and buttons drawn with a fill or a border, one of each look. Several look-alike boxes side by side are pricing cards when most show a price and a button, testimonials when most hold a quote or a small face beside a few lines, and cards otherwise. Anything pinned over the page, such as a cookie banner, is left out, and so is whatever it covers. Expect some to be filed wrongly: `alike` and `text` are there so they can be judged again.
-
-Counted values say how a page was built, not what its makers call things: a colour is recorded as used for text, not as "the brand colour". Only the page as captured is counted, so a second colour scheme or a style used on another page is not there unless the variables declare it.
 
 ## Running the Tests
 

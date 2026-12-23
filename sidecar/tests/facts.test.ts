@@ -4,6 +4,7 @@ import { clip, watchPage } from '../src/facts.js';
 import { SPINNERET_VERSION, mergeManifest, parseManifest } from '../src/manifest.js';
 import { takeScreenshots, type ScreenshotDeps } from '../src/screenshot.js';
 import { renderRunReport } from '../src/run-report.js';
+import { registerExtras, type PageExtras } from '../src/extras.js';
 
 /** A stand-in for a browser page that lets a test fire its events. */
 function fakePage() {
@@ -123,7 +124,7 @@ describe('page facts in a capture', () => {
   png.writeUInt32BE(1280, 16);
   png.writeUInt32BE(2400, 20);
 
-  const run = async (opts: { finalUrl?: string; domFails?: boolean; structure?: unknown } = {}) => {
+  const run = async (opts: { finalUrl?: string; domFails?: boolean; extras?: PageExtras } = {}) => {
     let written = '';
     const deps: ScreenshotDeps = {
       newPage: vi.fn().mockImplementation(async () => {
@@ -138,10 +139,6 @@ describe('page facts in a capture', () => {
           }),
           url: () => opts.finalUrl ?? 'https://example.com/old',
           evaluate: vi.fn().mockImplementation(async (fn: { name: string }) => {
-            if (fn.name === 'collectStructure') {
-              if (opts.domFails) throw new Error('context destroyed');
-              return opts.structure;
-            }
             if (fn.name !== 'collectDomFacts') return undefined;
             if (opts.domFails) throw new Error('context destroyed');
             return { title: 'Old page', h1: 'Hello', wordCount: 120, links: { internal: 4, external: 1 } };
@@ -153,6 +150,7 @@ describe('page facts in a capture', () => {
       writeFile: vi.fn().mockResolvedValue(undefined),
       ensureDir: vi.fn().mockResolvedValue(undefined),
       existingFiles: new Set<string>(),
+      ...(opts.extras ? { extras: opts.extras } : {}),
       manifest: {
         read: vi.fn().mockResolvedValue(null),
         write: vi.fn().mockImplementation(async (_path: string, text: string) => {
@@ -232,27 +230,48 @@ describe('page facts in a capture', () => {
     expect(raw).not.toContain('session');
   });
 
-  it('records the sections of the page and its style signals', async () => {
-    const section = { x: 0, y: 0, width: 1280, height: 600, tag: 'section', text: 'Hello', words: 1, counts: {} };
-    const style = { background: 'rgb(0, 0, 0)', dark: true, libraries: ['gsap'] };
-    const { manifest } = await run({ structure: { sections: [section, 'junk', { tag: 'div' }], style } });
-
-    // Anything that is not a measured block is dropped
-    expect(manifest.entries[0].sections).toEqual([section]);
-    expect(manifest.entries[0].style).toEqual(style);
+  it('records only its own fields about a page when there is no add-on', async () => {
+    const { manifest } = await run();
+    expect(Object.keys(manifest.entries[0]).sort()).toEqual(['capturedAt', 'files', 'image', 'page', 'url', 'viewport']);
   });
 
-  it('leaves sections and style out when the page gave none', async () => {
-    const { manifest } = await run({ structure: { sections: [] } });
-    expect(manifest.entries[0]).not.toHaveProperty('sections');
-    expect(manifest.entries[0]).not.toHaveProperty('style');
+  it('adds what an add-on records, but never over a field of its own', async () => {
+    const watched: string[] = [];
+    const extras: PageExtras = {
+      watch: (page) => {
+        watched.push(typeof page.on);
+        return async (pageUrl) => ({ sections: [{ tag: 'section' }], nothing: undefined, url: 'https://elsewhere.example/', seenAt: pageUrl });
+      },
+    };
+    const { manifest } = await run({ extras });
+
+    // The add-on was handed the page before it went anywhere
+    expect(watched).toEqual(['function']);
+    expect(manifest.entries[0].sections).toEqual([{ tag: 'section' }]);
+    expect(manifest.entries[0].seenAt).toBe('https://example.com/old');
+    expect(manifest.entries[0]).not.toHaveProperty('nothing');
+    expect(manifest.entries[0].url).toBe('https://example.com/old');
+    expect(manifest.entries[0].page.title).toBe('Old page');
+  });
+
+  it('uses the registered add-on when none is handed over', async () => {
+    registerExtras({ watch: () => async () => ({ tech: [{ name: 'Astro' }] }) });
+    try {
+      const { manifest } = await run();
+      expect(manifest.entries[0].tech).toEqual([{ name: 'Astro' }]);
+    } finally {
+      registerExtras(null);
+    }
+  });
+
+  it('still captures the page when an add-on fails', async () => {
+    const { manifest, emitted } = await run({ extras: { watch: () => async () => { throw new Error('add-on broke'); } } });
+    expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
     expect(manifest.entries[0].page.title).toBe('Old page');
   });
 
   it('still captures the page when its facts cannot be read', async () => {
     const { manifest, emitted } = await run({ domFails: true });
-    expect(manifest.entries[0]).not.toHaveProperty('sections');
-
     expect(emitted.find((m) => m.type === 'screenshot-progress').status).toBe('done');
     expect(manifest.entries[0].page.title).toBeUndefined();
     expect(manifest.entries[0].page.status).toBe(200);

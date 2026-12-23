@@ -1,13 +1,7 @@
 // Each capture run records which file came from which page in manifest.json,
 // so two runs can be compared by URL and viewport rather than by filename.
 
-import type { PageComponent } from './components.js';
 import type { PageFacts } from './facts.js';
-import type { PageSection, StyleSignals } from './structure.js';
-import type { TechFinding } from './tech.js';
-import type { PageFont } from './fonts.js';
-import type { ThirdParty } from './services.js';
-import type { DesignTokens } from './tokens.js';
 
 export const MANIFEST_FILENAME = 'manifest.json';
 
@@ -47,20 +41,13 @@ export interface ManifestEntry {
   image?: { width: number; height: number; bytes: number };
   /** What was learned about the page while it was open. */
   page?: PageFacts;
-  /** The full-width blocks the page is made of, top to bottom. Unlabelled. */
-  sections?: PageSection[];
-  /** Signs of how the page is styled, such as colours, fonts and motion. */
-  style?: StyleSignals;
-  /** What the page is built with, as far as it shows: framework, styling, hosting and so on. */
-  tech?: TechFinding[];
-  /** The colours, type styles, spacing, corner radii and shadows the page is built from. */
-  tokens?: DesignTokens;
-  /** Its fonts in full, by how much text each sets. Absent in older manifests. */
-  fonts?: PageFont[];
-  /** Other parties the page called, known services first. Absent in older manifests. */
-  thirdParties?: ThirdParty[];
-  /** Buttons, forms, tables, cards, pricing cards and testimonials found on the page, top to bottom. */
-  components?: PageComponent[];
+  /**
+   * Anything else recorded about the page. The engine writes none of its own:
+   * an add-on may (see extras.ts), and manifests written by Spinneret 0.2.0
+   * and earlier carry fields such as `sections` and `tech`. They are kept as
+   * they are when a run is added to.
+   */
+  [field: string]: unknown;
 }
 
 export interface ManifestFailure {

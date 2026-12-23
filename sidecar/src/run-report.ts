@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import sharp from 'sharp';
 import type { Manifest, ManifestEntry } from './manifest.js';
+import { registeredExtras } from './extras.js';
 import { esc, when } from './report-shared.js';
 
 export const REPORT_FILENAME = 'index.html';
@@ -108,24 +109,8 @@ function detailRows(entries: ManifestEntry[]): string {
   }
   if (facts.pageWidth && facts.pageHeight) add('Page size', `${facts.pageWidth} × ${facts.pageHeight} px`);
   if (facts.hasViewportMeta === false) add('Mobile viewport', 'Not declared');
-  // Named with their version; one that is inferred rather than announced is marked as likely
-  const tech = entries.map((e) => e.tech).find((t) => t && t.length > 0);
-  if (tech) {
-    add(
-      'Built with',
-      tech
-        .filter((t) => t.category !== 'analytics' && t.category !== 'service')
-        .map((t) => `${t.name}${t.version ? ` ${t.version}` : ''}${t.confidence === 'high' ? '' : ' (likely)'}`)
-        .join(', '),
-    );
-    add(
-      'Services',
-      tech
-        .filter((t) => t.category === 'analytics' || t.category === 'service')
-        .map((t) => t.name)
-        .join(', '),
-    );
-  }
+  // And whatever an add-on has to say about the page
+  for (const [label, text] of registeredExtras()?.reportRows?.(entries) ?? []) add(label, text);
 
   const lists: string[] = [];
   if (facts.consoleErrors?.count) {
